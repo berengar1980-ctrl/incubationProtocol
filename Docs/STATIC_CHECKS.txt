@@ -1,0 +1,8 @@
+OK: 301 Clips, 51 Knochen, 140 Rollen, alle Quaternionen und Offsets; 8 Richtungen pro Bewegungsmodus.
+OK: urban 7 Meshes
+OK: cap 1 Meshes
+OK: Messer 1 Meshes
+OK: ZC57 6 Meshes
+OK: MGP7 8 Meshes
+OK: City-Asset aus Assets entfernt; 4 Waffenslots; Spawn in Chunk 16/16.
+Unity-Kompilierung, Rendering, Physik und Multiplayer: hier nicht ausführbar.

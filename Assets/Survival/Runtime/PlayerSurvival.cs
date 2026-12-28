@@ -1,0 +1,189 @@
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using UnityEngine;
+
+namespace SurvivalWorld
+{
+    [RequireComponent(typeof(CharacterController),typeof(NetworkTransform))]
+    public sealed class PlayerSurvival : NetworkBehaviour
+    {
+        public NetworkVariable<float> Hunger=new(100), Thirst=new(100), Health=new(100);
+        public NetworkVariable<int> Food=new(2), Water=new(2), Scrap=new(0);
+        public Animator visualAnimator;
+        public NetworkVariable<float> AimYaw=new(0);
+        public NetworkVariable<bool> Crouched=new(false), Running=new(false), Airborne=new(false);
+        public NetworkVariable<Vector3> MoveVector=new(Vector3.zero);
+        public NetworkVariable<int> JumpClip=new(-1), HitIndex=new(0);
+        public NetworkVariable<float> JumpLift=new(0);
+        public NetworkVariable<bool> TestDead=new(false);
+        public NetworkVariable<double> JumpStart=new(0);
+        public float JumpElapsed=>NetworkManager!=null?(float)(NetworkManager.ServerTime.Time-JumpStart.Value):0;
+        public NetworkVariable<int> Appearance=new(0), GestureIndex=new(-1);
+        CharacterAppearance appearance;
+        bool jumpQueued,localCrouch;
+        Vector3 jumpMove;float jumpSpeed,jumpYaw;
+        float nextGesture;
+
+        public float walkSpeed=1.65f, runSpeed=3f;
+        CharacterController controller;
+        Vector3 input, lastVisualPos;
+        float heading, lastInput, vertical, sendAt, supplyAt, actionAt, saveAt;
+        bool sprint;
+        public string Profile { get; private set; }
+        void Awake(){controller=GetComponent<CharacterController>();controller.enabled=false;appearance=GetComponentInChildren<CharacterAppearance>(true);}
+        public override void OnNetworkSpawn()
+        {
+            lastVisualPos=transform.position;
+            Appearance.OnValueChanged+=StyleChanged;
+            if(appearance)appearance.Apply(Appearance.Value);
+            if(IsServer)
+            {
+                Profile=GameSession.Instance.ProfileFor(OwnerClientId);
+                var stream=WorldStreamer.Instance;
+                stream.EnsureAt(transform.position);
+                controller.enabled=true;
+                GameSession.Instance.Restore(this);
+                heading=transform.eulerAngles.y;AimYaw.Value=heading;
+                lastInput=Time.unscaledTime;
+            }
+            if(IsOwner)SetStyleRpc(GameSession.Instance.LocalStyle);
+            if(IsOwner && TacticalCamera.Instance)
+            {
+                var camera=TacticalCamera.Instance;camera.target=transform;
+                camera.transform.position=transform.position+new Vector3(0,20,-16);
+                WorldStreamer.Instance.EnsureAt(transform.position);
+            }
+        }
+        public override void OnNetworkDespawn()
+        {
+            Appearance.OnValueChanged-=StyleChanged;
+            if(IsServer && GameSession.Instance) GameSession.Instance.Capture(this);
+            if(IsOwner && TacticalCamera.Instance && TacticalCamera.Instance.target==transform) TacticalCamera.Instance.target=null;
+            controller.enabled=false;
+        }
+        void Update()
+        {
+            if(!IsSpawned) return;
+            if(IsOwner)
+            {
+                var cam=TacticalCamera.Instance;
+                if(ControlInput.Crouch&&!Airborne.Value)localCrouch=!localCrouch;
+                if(cam && Time.unscaledTime>=sendAt)
+                {
+                    sendAt=Time.unscaledTime+.05f;
+                    var m=cam.Movement(ControlInput.Move);
+                    InputRpc(m.x,m.z,cam.Aim(transform.position,transform.eulerAngles.y),ControlInput.Sprint,localCrouch);
+                }
+                if(ControlInput.Interact) InteractRpc();
+                if(ControlInput.Jump)JumpRpc();
+                if(ControlInput.Gesture)GestureRpc();
+                if(ControlInput.TestHit)TestRpc(false);
+                if(ControlInput.TestDeath)TestRpc(true);
+
+            }
+            if(visualAnimator)
+            {
+                float speed=(transform.position-lastVisualPos).magnitude/Mathf.Max(Time.deltaTime,.001f);
+                visualAnimator.SetFloat("Speed",speed,.1f,Time.deltaTime);
+            }
+            lastVisualPos=transform.position;
+        }
+        void StyleChanged(int oldValue,int newValue){if(appearance)appearance.Apply(newValue);}
+        [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
+        void SetStyleRpc(int value){Appearance.Value=CharacterAppearance.Clamp(value);}
+        [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
+        void JumpRpc(){jumpQueued=true;}
+        [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
+        void GestureRpc()
+        {
+            if(Time.time<nextGesture||Health.Value<=0||input.sqrMagnitude>.05f)return;
+            nextGesture=Time.time+3;GestureIndex.Value=(GestureIndex.Value+1)%15;
+        }
+        [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
+        void TestRpc(bool dead)
+        {
+            if(!Debug.isDebugBuild||OwnerClientId!=Unity.Netcode.NetworkManager.ServerClientId)return;
+            if(dead)TestDead.Value=!TestDead.Value;else HitIndex.Value++;
+        }
+        static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
+        [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner,Delivery=RpcDelivery.Unreliable)]
+        void InputRpc(float x,float z,float yaw,bool running,bool crouch)
+        {
+            if(!Finite(x)||!Finite(z)||!Finite(yaw)) return;
+            input=Vector3.ClampMagnitude(new Vector3(x,0,z),1); heading=Mathf.Repeat(yaw,360);
+            sprint=running;if(!Airborne.Value)Crouched.Value=crouch;AimYaw.Value=heading; lastInput=Time.unscaledTime;
+        }
+        void FixedUpdate()
+        {
+            if(!IsSpawned||!IsServer) return;
+            float dt=Time.fixedDeltaTime;
+            if(Time.unscaledTime-lastInput>.4f){input=Vector3.zero;sprint=false;}
+            var combat=GetComponent<PlayerCombat>();
+            if(jumpQueued){
+                if(controller.isGrounded&&!Crouched.Value&&!Airborne.Value&&Health.Value>0&&!TestDead.Value){
+                    JumpClip.Value=BakedMotion.JumpRole(combat.Equipped.Value,input.sqrMagnitude>.01f,sprint);
+                    JumpStart.Value=NetworkManager.ServerTime.Time;Airborne.Value=true;
+                    jumpMove=input;jumpSpeed=sprint?runSpeed:walkSpeed;jumpYaw=input.sqrMagnitude>.01f?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:transform.eulerAngles.y;
+                    JumpLift.Value=0;
+                }
+                jumpQueued=false;
+            }
+            if(Airborne.Value&&JumpElapsed>=BakedMotion.JumpDuration(JumpClip.Value)){Airborne.Value=false;JumpClip.Value=-1;}
+            float height=Crouched.Value?1.20f:1.85f;
+            controller.height=height;controller.center=new Vector3(0,height*.5f,0);controller.stepOffset=Mathf.Min(.25f,height*.2f);
+            var move=Airborne.Value?jumpMove:input;
+            if(Health.Value<=0||TestDead.Value||combat.KnifeBusy)move=Vector3.zero;
+            bool running=!Crouched.Value&&sprint&&Thirst.Value>8&&Health.Value>0&&move.sqrMagnitude>.01f;
+            Running.Value=running;
+            float speed=Airborne.Value?jumpSpeed:Crouched.Value?1.2f:running?runSpeed:combat.Aiming.Value?1.35f:walkSpeed;
+            float bodyYaw=heading;
+            if(move.sqrMagnitude>.01f){
+                float moveYaw=Mathf.Atan2(move.x,move.z)*Mathf.Rad2Deg;
+                float d=Mathf.DeltaAngle(moveYaw,heading),a=Mathf.Abs(d);
+                float offset=Mathf.Sign(d)*(a<=60?a:60*(180-a)/120);
+                bodyYaw=Airborne.Value?moveYaw:heading-offset;
+            }
+            if(Airborne.Value)bodyYaw=jumpYaw;transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.Euler(0,bodyYaw,0),720*dt);
+            var dest=WorldDefinition.Clamp(transform.position+move*speed*dt);
+            WorldStreamer.Instance.EnsureCell(dest);
+            var change=dest-transform.position;vertical=Airborne.Value?0:controller.isGrounded?-2:Mathf.Max(-30,vertical-20*dt);change.y=vertical*dt;
+            // Move collision capsule by the animation-derived jump lift, while preserving the original visible pose.
+            float wantedLift=Airborne.Value?BakedMotion.JumpLift(JumpClip.Value,JumpElapsed):0;
+            float liftDelta=wantedLift-JumpLift.Value;change.y+=liftDelta;
+            var before=transform.position;var flags=controller.Move(change);JumpLift.Value=(flags&CollisionFlags.Above)!=0?Mathf.Min(wantedLift,JumpLift.Value):wantedLift;
+            var actual=transform.position-before;actual.y=0;MoveVector.Value=Vector3.ClampMagnitude(actual/dt,3);
+            if(transform.position.y < -10)
+            {
+                var p=WorldDefinition.Clamp(transform.position); p.y=WorldStreamer.Instance.world.Height(p.x,p.z)+1;
+                controller.enabled=false; transform.position=p; controller.enabled=true;
+                GetComponent<NetworkTransform>().Teleport(p,transform.rotation,transform.localScale);
+                vertical=0;
+            }
+            Hunger.Value=Mathf.Max(0,Hunger.Value-dt*(running? .11f:.045f));
+            Thirst.Value=Mathf.Max(0,Thirst.Value-dt*(running? .19f:.075f));
+            if(Hunger.Value<=0||Thirst.Value<=0) Health.Value=Mathf.Max(0,Health.Value-dt*.3f);
+            else if(Hunger.Value>65&&Thirst.Value>65) Health.Value=Mathf.Min(100,Health.Value+dt*.3f);
+            if(Time.unscaledTime>=saveAt){ saveAt=Time.unscaledTime+2; GameSession.Instance.Capture(this); }
+        }
+        [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
+        public void InteractRpc()
+        {
+            if(Time.unscaledTime<supplyAt||Health.Value<=0) return;
+            var supply=SupplyPoint.Nearest(transform.position);
+            if(!supply) return;
+            supplyAt=Time.unscaledTime+25;
+            Food.Value=Mathf.Min(20,Food.Value+Mathf.Max(0,supply.food));
+            Water.Value=Mathf.Min(20,Water.Value+Mathf.Max(0,supply.water));
+            Scrap.Value=Mathf.Min(99,Scrap.Value+Mathf.Max(0,supply.scrap));
+            if(TryGetComponent<PlayerCombat>(out var combat))combat.AddSupplies();
+        }
+        [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
+        public void ConsumeRpc(int item)
+        {
+            if(Time.unscaledTime<actionAt) return;
+            actionAt=Time.unscaledTime+.35f;
+            if(item==0&&Food.Value>0&&Hunger.Value<100){Food.Value--;Hunger.Value=Mathf.Min(100,Hunger.Value+30);}
+            if(item==1&&Water.Value>0&&Thirst.Value<100){Water.Value--;Thirst.Value=Mathf.Min(100,Thirst.Value+35);}
+        }
+    }
+}

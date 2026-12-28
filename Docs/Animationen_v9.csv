@@ -1,0 +1,302 @@
+﻿Index;Paket;Clip;Dauer (s);Frames;Rollen
+0;Action Adventure Pack;cover to stand (2);1.4;35;
+1;Action Adventure Pack;cover to stand;1.5;37;
+2;Action Adventure Pack;crouched sneaking left;1.2666666666666666;32;
+3;Action Adventure Pack;crouched sneaking right;1.1;28;
+4;Action Adventure Pack;falling idle;0.7;18;
+5;Action Adventure Pack;falling to roll;1.8;45;
+6;Action Adventure Pack;hard landing;2;49;
+7;Action Adventure Pack;idle (2);10;241;
+8;Action Adventure Pack;idle (3);3.2666666666666666;80;
+9;Action Adventure Pack;idle (4);2.566666666666667;63;
+10;Action Adventure Pack;idle (5);2.2666666666666666;56;
+11;Action Adventure Pack;idle;4;97;
+12;Action Adventure Pack;jumping up;0.23333333333333334;7;
+13;Action Adventure Pack;left cover sneak;1.1333333333333333;29;
+14;Action Adventure Pack;left turn;1.0333333333333334;26;
+15;Action Adventure Pack;right cover sneak;1.1333333333333333;29;
+16;Action Adventure Pack;right turn;1.0333333333333334;26;
+17;Action Adventure Pack;run to stop;0.9;23;
+18;Action Adventure Pack;running;0.7;18;
+19;Action Adventure Pack;stand to cover (2);1.2666666666666666;32;
+20;Action Adventure Pack;stand to cover;1.1333333333333333;29;
+21;Action Adventure Pack;walking;1.0333333333333334;26;
+22;Basic Locomotion Pack;idle;8.333333333333334;201;
+23;Basic Locomotion Pack;jump;2.1666666666666665;53;
+24;Basic Locomotion Pack;left strafe walking;1.0333333333333334;26;
+25;Basic Locomotion Pack;left turn 90;0.9333333333333333;24;
+26;Basic Locomotion Pack;right strafe walking;1.0333333333333334;26;
+27;Basic Locomotion Pack;right turn 90;0.9333333333333333;24;
+28;Basic Locomotion Pack;walking;1.0333333333333334;26;
+29;Basic Shooter Pack;firing rifle;0.26666666666666666;8;
+30;Basic Shooter Pack;hit reaction;0.43333333333333335;12;general.hit
+31;Basic Shooter Pack;reloading;3.3;81;rifle.reload
+32;Basic Shooter Pack;rifle aiming idle;3.1;76;
+33;Basic Shooter Pack;rifle jump;0.6;16;
+34;Basic Shooter Pack;rifle run;0.7333333333333333;19;
+35;Basic Shooter Pack;run backwards;0.5333333333333333;14;
+36;Basic Shooter Pack;strafe (2);0.5333333333333333;14;
+37;Basic Shooter Pack;strafe left;1.0333333333333334;26;
+38;Basic Shooter Pack;strafe right;1.4333333333333333;36;
+39;Basic Shooter Pack;strafe;0.6666666666666666;17;
+40;Basic Shooter Pack;toss grenade;3.2;78;
+41;Basic Shooter Pack;turn left;1;25;
+42;Basic Shooter Pack;turning right 45 degrees;1;25;
+43;Basic Shooter Pack;walking backwards;1.4;35;
+44;Basic Shooter Pack;walking;1.3666666666666667;34;
+45;Gestures Pack Basic;acknowledging;1.9333333333333333;48;gesture.0
+46;Gestures Pack Basic;angry gesture;2.2;54;gesture.1
+47;Gestures Pack Basic;annoyed head shake;2.566666666666667;63;gesture.2
+48;Gestures Pack Basic;being cocky;2.9;71;gesture.3
+49;Gestures Pack Basic;dismissing gesture;3.2666666666666666;80;gesture.4
+50;Gestures Pack Basic;happy hand gesture;2.933333333333333;72;gesture.5
+51;Gestures Pack Basic;hard head nod;1.6333333333333333;41;gesture.6
+52;Gestures Pack Basic;head nod yes;2.6;64;gesture.7
+53;Gestures Pack Basic;lengthy head nod;1.7333333333333334;43;gesture.8
+54;Gestures Pack Basic;look away gesture;2.3333333333333335;57;gesture.9
+55;Gestures Pack Basic;relieved sigh;3;73;gesture.10
+56;Gestures Pack Basic;sarcastic head nod;2.3333333333333335;57;gesture.11
+57;Gestures Pack Basic;shaking head no;1.8;45;gesture.12
+58;Gestures Pack Basic;thoughtful head shake;3.066666666666667;75;gesture.13
+59;Gestures Pack Basic;weight shift;9.433333333333334;228;gesture.14
+60;Lite Rifle Pack;death from front headshot;2.8333333333333335;69;
+61;Lite Rifle Pack;idle aiming;2.1;52;
+62;Lite Rifle Pack;idle crouching;2.1;52;
+63;Lite Rifle Pack;idle;2.1;52;
+64;Lite Rifle Pack;run backward left;0.5;13;
+65;Lite Rifle Pack;run backward right;0.5;13;
+66;Lite Rifle Pack;run backward;0.5;13;
+67;Lite Rifle Pack;run forward left;0.5;13;
+68;Lite Rifle Pack;run forward right;0.5;13;
+69;Lite Rifle Pack;run forward;0.5;13;
+70;Lite Rifle Pack;run left;0.5;13;
+71;Lite Rifle Pack;run right;0.5;13;
+72;Lite Rifle Pack;turn 90 left;1;25;
+73;Lite Rifle Pack;turn 90 right;1;25;
+74;Male Locomotion Pack;idle;8.333333333333334;201;free.idle
+75;Male Locomotion Pack;jump;2.1666666666666665;53;free.jump
+76;Male Locomotion Pack;left strafe walking;1.0333333333333334;26;free.walk.6
+77;Male Locomotion Pack;left strafe;0.6666666666666666;17;free.run.6
+78;Male Locomotion Pack;left turn 90;0.9333333333333333;24;
+79;Male Locomotion Pack;right strafe walking;1.0333333333333334;26;free.walk.2
+80;Male Locomotion Pack;right strafe;0.6666666666666666;17;free.run.2
+81;Male Locomotion Pack;right turn 90;0.9333333333333333;24;
+82;Male Locomotion Pack;standard run;0.7333333333333333;19;free.run.0
+83;Male Locomotion Pack;walking;1.0333333333333334;26;free.walk.0
+84;Pistol_Handgun Locomotion Pack;pistol idle;1.3333333333333333;33;pistol.idle
+85;Pistol_Handgun Locomotion Pack;pistol jump (2);0.8;21;
+86;Pistol_Handgun Locomotion Pack;pistol jump;2;49;
+87;Pistol_Handgun Locomotion Pack;pistol kneel to stand;1.3666666666666667;34;pistol.kneelUp
+88;Pistol_Handgun Locomotion Pack;pistol kneeling idle;3.8;93;pistol.kneel
+89;Pistol_Handgun Locomotion Pack;pistol run arc (2);0.6333333333333333;17;
+90;Pistol_Handgun Locomotion Pack;pistol run arc;0.6;16;
+91;Pistol_Handgun Locomotion Pack;pistol run backward arc (2);0.5;13;
+92;Pistol_Handgun Locomotion Pack;pistol run backward arc;0.5;13;
+93;Pistol_Handgun Locomotion Pack;pistol run backward;0.5333333333333333;14;pistol.run.4
+94;Pistol_Handgun Locomotion Pack;pistol run;0.5;13;pistol.run.0
+95;Pistol_Handgun Locomotion Pack;pistol stand to kneel;1;25;pistol.kneelDown
+96;Pistol_Handgun Locomotion Pack;pistol strafe (2);0.6;16;
+97;Pistol_Handgun Locomotion Pack;pistol strafe;0.5666666666666667;15;
+98;Pistol_Handgun Locomotion Pack;pistol walk arc (2);0.7666666666666667;20;
+99;Pistol_Handgun Locomotion Pack;pistol walk arc;0.7333333333333333;19;
+100;Pistol_Handgun Locomotion Pack;pistol walk backward arc (2);0.6;16;
+101;Pistol_Handgun Locomotion Pack;pistol walk backward arc;0.6;16;
+102;Pistol_Handgun Locomotion Pack;pistol walk backward;1.0333333333333334;26;pistol.walk.4
+103;Pistol_Handgun Locomotion Pack;pistol walk;0.8;21;
+104;Pro Rifle Pack;crouching turn 90 left;1.2666666666666666;32;
+105;Pro Rifle Pack;crouching turn 90 right;1.2666666666666666;32;
+106;Pro Rifle Pack;death crouching headshot front;1.9;47;rifle.deadCrouch
+107;Pro Rifle Pack;death from back headshot;3.7;90;
+108;Pro Rifle Pack;death from front headshot;2.8333333333333335;69;
+109;Pro Rifle Pack;death from right;3.3;81;
+110;Pro Rifle Pack;death from the back;2.966666666666667;73;
+111;Pro Rifle Pack;death from the front;3.433333333333333;84;rifle.dead
+112;Pro Rifle Pack;idle aiming;2.1;52;rifle.idle
+113;Pro Rifle Pack;idle crouching aiming;2.1;52;rifle.crouchIdle
+114;Pro Rifle Pack;idle crouching;2.1;52;
+115;Pro Rifle Pack;idle;2.1;52;
+116;Pro Rifle Pack;jump down;0.6666666666666666;17;rifle.jumpDown
+117;Pro Rifle Pack;jump loop;1;25;rifle.jumpLoop
+118;Pro Rifle Pack;jump up;0.5333333333333333;14;
+119;Pro Rifle Pack;run backward left;0.5;13;rifle.run.5
+120;Pro Rifle Pack;run backward right;0.5;13;rifle.run.3
+121;Pro Rifle Pack;run backward;0.5;13;rifle.run.4
+122;Pro Rifle Pack;run forward left;0.5;13;rifle.run.7
+123;Pro Rifle Pack;run forward right;0.5;13;rifle.run.1
+124;Pro Rifle Pack;run forward;0.5;13;rifle.run.0
+125;Pro Rifle Pack;run left;0.5;13;rifle.run.6
+126;Pro Rifle Pack;run right;0.5;13;rifle.run.2
+127;Pro Rifle Pack;sprint backward left;0.5;13;rifle.sprint.5
+128;Pro Rifle Pack;sprint backward right;0.5;13;rifle.sprint.3
+129;Pro Rifle Pack;sprint backward;0.5;13;rifle.sprint.4
+130;Pro Rifle Pack;sprint forward left;0.5;13;rifle.sprint.7
+131;Pro Rifle Pack;sprint forward right;0.5;13;rifle.sprint.1
+132;Pro Rifle Pack;sprint forward;0.5;13;rifle.sprint.0
+133;Pro Rifle Pack;sprint left;0.5;13;rifle.sprint.6
+134;Pro Rifle Pack;sprint right;0.5;13;rifle.sprint.2
+135;Pro Rifle Pack;turn 90 left;1;25;rifle.turnLeft
+136;Pro Rifle Pack;turn 90 right;1;25;rifle.turnRight
+137;Pro Rifle Pack;walk backward left;1;25;rifle.walk.5
+138;Pro Rifle Pack;walk backward right;1;25;rifle.walk.3
+139;Pro Rifle Pack;walk backward;1;25;rifle.walk.4
+140;Pro Rifle Pack;walk crouching backward left;1;25;rifle.crouch.5
+141;Pro Rifle Pack;walk crouching backward right;1;25;rifle.crouch.3
+142;Pro Rifle Pack;walk crouching backward;1;25;rifle.crouch.4
+143;Pro Rifle Pack;walk crouching forward left;1;25;rifle.crouch.7
+144;Pro Rifle Pack;walk crouching forward right;1;25;rifle.crouch.1
+145;Pro Rifle Pack;walk crouching forward;1;25;rifle.crouch.0
+146;Pro Rifle Pack;walk crouching left;1;25;rifle.crouch.6
+147;Pro Rifle Pack;walk crouching right;1;25;rifle.crouch.2
+148;Pro Rifle Pack;walk forward left;1;25;rifle.walk.7
+149;Pro Rifle Pack;walk forward right;1;25;rifle.walk.1
+150;Pro Rifle Pack;walk forward;1;25;rifle.walk.0
+151;Pro Rifle Pack;walk left;1;25;rifle.walk.6
+152;Pro Rifle Pack;walk right;1;25;rifle.walk.2
+153;Rifle 8-Way Locomotion Pack;crouching turn 90 left;1.2666666666666666;32;
+154;Rifle 8-Way Locomotion Pack;crouching turn 90 right;1.2666666666666666;32;
+155;Rifle 8-Way Locomotion Pack;death crouching headshot front;1.9;47;
+156;Rifle 8-Way Locomotion Pack;death from back headshot;3.7;90;
+157;Rifle 8-Way Locomotion Pack;death from front headshot;2.8333333333333335;69;
+158;Rifle 8-Way Locomotion Pack;death from right;3.3;81;
+159;Rifle 8-Way Locomotion Pack;death from the back;2.966666666666667;73;
+160;Rifle 8-Way Locomotion Pack;death from the front;3.433333333333333;84;
+161;Rifle 8-Way Locomotion Pack;idle aiming;2.1;52;
+162;Rifle 8-Way Locomotion Pack;idle crouching aiming;2.1;52;
+163;Rifle 8-Way Locomotion Pack;idle crouching;2.1;52;
+164;Rifle 8-Way Locomotion Pack;idle;2.1;52;
+165;Rifle 8-Way Locomotion Pack;jump down;0.6666666666666666;17;
+166;Rifle 8-Way Locomotion Pack;jump loop;1;25;
+167;Rifle 8-Way Locomotion Pack;jump up;0.5333333333333333;14;
+168;Rifle 8-Way Locomotion Pack;run backward left;0.5;13;
+169;Rifle 8-Way Locomotion Pack;run backward right;0.5;13;
+170;Rifle 8-Way Locomotion Pack;run backward;0.5;13;
+171;Rifle 8-Way Locomotion Pack;run forward left;0.5;13;
+172;Rifle 8-Way Locomotion Pack;run forward right;0.5;13;
+173;Rifle 8-Way Locomotion Pack;run forward;0.5;13;
+174;Rifle 8-Way Locomotion Pack;run left;0.5;13;
+175;Rifle 8-Way Locomotion Pack;run right;0.5;13;
+176;Rifle 8-Way Locomotion Pack;sprint backward left;0.5;13;
+177;Rifle 8-Way Locomotion Pack;sprint backward right;0.5;13;
+178;Rifle 8-Way Locomotion Pack;sprint backward;0.5;13;
+179;Rifle 8-Way Locomotion Pack;sprint forward left;0.5;13;
+180;Rifle 8-Way Locomotion Pack;sprint forward right;0.5;13;
+181;Rifle 8-Way Locomotion Pack;sprint forward;0.5;13;
+182;Rifle 8-Way Locomotion Pack;sprint left;0.5;13;
+183;Rifle 8-Way Locomotion Pack;sprint right;0.5;13;
+184;Rifle 8-Way Locomotion Pack;turn 90 left;1;25;
+185;Rifle 8-Way Locomotion Pack;turn 90 right;1;25;
+186;Rifle 8-Way Locomotion Pack;walk backward left;1;25;
+187;Rifle 8-Way Locomotion Pack;walk backward right;1;25;
+188;Rifle 8-Way Locomotion Pack;walk backward;1;25;
+189;Rifle 8-Way Locomotion Pack;walk crouching backward left;1;25;
+190;Rifle 8-Way Locomotion Pack;walk crouching backward right;1;25;
+191;Rifle 8-Way Locomotion Pack;walk crouching backward;1;25;
+192;Rifle 8-Way Locomotion Pack;walk crouching forward left;1;25;
+193;Rifle 8-Way Locomotion Pack;walk crouching forward right;1;25;
+194;Rifle 8-Way Locomotion Pack;walk crouching forward;1;25;
+195;Rifle 8-Way Locomotion Pack;walk crouching left;1;25;
+196;Rifle 8-Way Locomotion Pack;walk crouching right;1;25;
+197;Rifle 8-Way Locomotion Pack;walk forward left;1;25;
+198;Rifle 8-Way Locomotion Pack;walk forward right;1;25;
+199;Rifle 8-Way Locomotion Pack;walk forward;1;25;
+200;Rifle 8-Way Locomotion Pack;walk left;1;25;
+201;Rifle 8-Way Locomotion Pack;walk right;1;25;
+202;Shooter Pack;firing rifle;1.1666666666666667;29;
+203;Shooter Pack;jump backward;0.9;23;
+204;Shooter Pack;jump forward;0.9;23;
+205;Shooter Pack;rifle aiming idle;3.1;76;
+206;Shooter Pack;rifle run;0.7333333333333333;19;
+207;Shooter Pack;run backwards;0.5333333333333333;14;
+208;Shooter Pack;start walking backwards;2.033333333333333;50;
+209;Shooter Pack;start walking;1.4666666666666666;37;
+210;Shooter Pack;stop walking;2.6666666666666665;65;
+211;Shooter Pack;strafe (2);0.5333333333333333;14;
+212;Shooter Pack;strafe;0.6666666666666666;17;
+213;Shooter Pack;walk backwards stop;1.3666666666666667;34;
+214;Shooter Pack;walking backwards;1.4;35;
+215;Shooter Pack;walking to dying;3.066666666666667;75;
+216;Shooter Pack;walking;1.3666666666666667;34;
+217;Slim Shooter Pack;firing rifle;0.26666666666666666;8;
+218;Slim Shooter Pack;reloading;3.3;81;
+219;Slim Shooter Pack;rifle aiming idle;3.1;76;
+220;Slim Shooter Pack;rifle run;0.7333333333333333;19;
+221;Slim Shooter Pack;strafe (2);0.5333333333333333;14;
+222;Slim Shooter Pack;strafe;0.6666666666666666;17;
+223;Slim Shooter Pack;walking;1.3666666666666667;34;
+224;Knife Pack;Knife Idle;4.466666666666667;109;knife.idle
+225;Knife Pack;Stabbing (1);2.1333333333333333;53;knife.attack2
+226;Knife Pack;Stabbing;2.6333333333333333;65;knife.attack
+227;Hybrid Unarmed Crouch;unarmed crouch idle;2.1;52;
+228;Hybrid Unarmed Crouch;unarmed crouch forward;1;25;
+229;Hybrid Unarmed Crouch;unarmed crouch forward right;1;25;
+230;Hybrid Unarmed Crouch;unarmed crouch right;1;25;
+231;Hybrid Unarmed Crouch;unarmed crouch backward right;1;25;
+232;Hybrid Unarmed Crouch;unarmed crouch backward;1;25;
+233;Hybrid Unarmed Crouch;unarmed crouch backward left;1;25;
+234;Hybrid Unarmed Crouch;unarmed crouch left;1;25;
+235;Hybrid Unarmed Crouch;unarmed crouch forward left;1;25;
+236;Hybrid Pistol Crouch;pistol crouch idle;2.1;52;pistol.crouchIdle
+237;Hybrid Pistol Crouch;pistol crouch forward;1;25;pistol.crouch.0
+238;Hybrid Pistol Crouch;pistol crouch forward right;1;25;pistol.crouch.1
+239;Hybrid Pistol Crouch;pistol crouch right;1;25;pistol.crouch.2
+240;Hybrid Pistol Crouch;pistol crouch backward right;1;25;pistol.crouch.3
+241;Hybrid Pistol Crouch;pistol crouch backward;1;25;pistol.crouch.4
+242;Hybrid Pistol Crouch;pistol crouch backward left;1;25;pistol.crouch.5
+243;Hybrid Pistol Crouch;pistol crouch left;1;25;pistol.crouch.6
+244;Hybrid Pistol Crouch;pistol crouch forward left;1;25;pistol.crouch.7
+245;Hybrid Knife Locomotion;knife walking;1.0333333333333334;26;knife.walk.0
+246;Hybrid Knife Locomotion;knife standard run;0.7333333333333333;19;knife.run.0
+247;Hybrid Knife Locomotion;knife left strafe;0.6666666666666666;17;knife.run.6
+248;Hybrid Knife Locomotion;knife right strafe;0.6666666666666666;17;knife.run.2
+249;Hybrid Knife Locomotion;knife left strafe walking;1.0333333333333334;26;knife.walk.6
+250;Hybrid Knife Locomotion;knife right strafe walking;1.0333333333333334;26;knife.walk.2
+251;Pistol Additions;Shooting;1.1666666666666667;29;
+252;Crouch Additions;Male Crouch Pose;0.03333333333333333;2;free.crouchIdle
+253;Crouch Additions;Crouched Walking;1.0333333333333334;26;free.crouch.0
+254;Hybrid Unarmed Crouch v6;unarmed crouch forward right;1;25;free.crouch.1
+255;Hybrid Unarmed Crouch v6;unarmed crouch right;1;25;free.crouch.2
+256;Hybrid Unarmed Crouch v6;unarmed crouch backward right;1;25;free.crouch.3
+257;Hybrid Unarmed Crouch v6;unarmed crouch backward;1;25;free.crouch.4
+258;Hybrid Unarmed Crouch v6;unarmed crouch backward left;1;25;free.crouch.5
+259;Hybrid Unarmed Crouch v6;unarmed crouch left;1;25;free.crouch.6
+260;Hybrid Unarmed Crouch v6;unarmed crouch forward left;1;25;free.crouch.7
+261;Hybrid Rifle Recoil;rifle aim idle recoil;0.26666666666666666;8;rifle.fire
+262;Hybrid Pistol Recoil;pistol aim recoil;0.32;13;pistol.fire
+263;Jump Additions;Pistol Jump idle;2;49;pistol.jump
+264;Jump Additions;Pistol Jump while running;0.8;21;pistol.jumpRun
+265;Jump Additions;rifle Jump Up standing;0.5333333333333333;14;rifle.jumpUp
+266;Jump Additions;rifle jump while walking;2.7666666666666666;68;rifle.jumpWalk
+267;Jump Additions;rifle Jump Forward while running;0.9;23;rifle.jumpRun
+268;Hybrid Directional Locomotion v8;free walk forward right;1;25;free.walk.1
+269;Hybrid Directional Locomotion v8;free walk backward right;1;25;free.walk.3
+270;Hybrid Directional Locomotion v8;free walk backward left;1;25;free.walk.5
+271;Hybrid Directional Locomotion v8;free walk forward left;1;25;free.walk.7
+272;Hybrid Directional Locomotion v8;free walk backward;1;25;free.walk.4
+273;Hybrid Directional Locomotion v8;knife walk forward right;1;25;knife.walk.1
+274;Hybrid Directional Locomotion v8;knife walk backward right;1;25;knife.walk.3
+275;Hybrid Directional Locomotion v8;knife walk backward left;1;25;knife.walk.5
+276;Hybrid Directional Locomotion v8;knife walk forward left;1;25;knife.walk.7
+277;Hybrid Directional Locomotion v8;knife walk backward;1;25;knife.walk.4
+278;Hybrid Directional Locomotion v8;pistol walk forward right;1;25;pistol.walk.1
+279;Hybrid Directional Locomotion v8;pistol walk backward right;1;25;pistol.walk.3
+280;Hybrid Directional Locomotion v8;pistol walk backward left;1;25;pistol.walk.5
+281;Hybrid Directional Locomotion v8;pistol walk forward left;1;25;pistol.walk.7
+282;Hybrid Directional Locomotion v8;pistol walk left;1;25;pistol.walk.6
+283;Hybrid Directional Locomotion v8;pistol walk right;1;25;pistol.walk.2
+284;Hybrid Directional Locomotion v8;free run forward right;0.5;13;free.run.1
+285;Hybrid Directional Locomotion v8;free run backward right;0.5;13;free.run.3
+286;Hybrid Directional Locomotion v8;free run backward left;0.5;13;free.run.5
+287;Hybrid Directional Locomotion v8;free run forward left;0.5;13;free.run.7
+288;Hybrid Directional Locomotion v8;free run backward;0.5;13;free.run.4
+289;Hybrid Directional Locomotion v8;knife run forward right;0.5;13;knife.run.1
+290;Hybrid Directional Locomotion v8;knife run backward right;0.5;13;knife.run.3
+291;Hybrid Directional Locomotion v8;knife run backward left;0.5;13;knife.run.5
+292;Hybrid Directional Locomotion v8;knife run forward left;0.5;13;knife.run.7
+293;Hybrid Directional Locomotion v8;knife run backward;0.5;13;knife.run.4
+294;Hybrid Directional Locomotion v8;pistol run forward right;0.5;13;pistol.run.1
+295;Hybrid Directional Locomotion v8;pistol run backward right;0.5;13;pistol.run.3
+296;Hybrid Directional Locomotion v8;pistol run backward left;0.5;13;pistol.run.5
+297;Hybrid Directional Locomotion v8;pistol run forward left;0.5;13;pistol.run.7
+298;Hybrid Directional Locomotion v8;pistol run left;0.5;13;pistol.run.6
+299;Hybrid Directional Locomotion v8;pistol run right;0.5;13;pistol.run.2
+300;Pistol Walk Correction v9;pistol walk corrected;0.94;25;pistol.walk.0
