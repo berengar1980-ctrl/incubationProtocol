@@ -11,6 +11,7 @@ namespace SurvivalWorld
     }
 
     [RequireComponent(typeof(PlayerSurvival))]
+    [DefaultExecutionOrder(100)]
     public sealed class PlayerCombat : NetworkBehaviour
     {
         // Fictional prototype balance values, stored separately per weapon.
@@ -22,6 +23,8 @@ namespace SurvivalWorld
         public Transform mount;
         public Material tracerMaterial;
         PlayerSurvival survival;
+        BakedMotion motion;
+        int pendingShot=-1;
         float nextLocalShot,nextServerShot,reloadFinish,aimSendAt;
         int reloadingSlot;
         public int LastAttack {get;private set;}=1;
@@ -37,7 +40,7 @@ namespace SurvivalWorld
         public bool IsItem=>Equipped.Value==1&&!survival.Crouched.Value;
         public int CurrentRounds=>!IsGun?0:IsPistol?SidearmRounds.Value:PrimaryRounds.Value;
         public int CurrentReserve=>!IsGun?0:IsPistol?SidearmReserve.Value:PrimaryReserve.Value;
-        void Awake(){survival=GetComponent<PlayerSurvival>();}
+        void Awake(){survival=GetComponent<PlayerSurvival>();motion=GetComponent<BakedMotion>();}
         public override void OnNetworkSpawn()
         {
             if(IsServer && GameSession.Instance)GameSession.Instance.RestoreEquipment(this);
@@ -45,7 +48,7 @@ namespace SurvivalWorld
             ApplyVisuals();
         }
         public override void OnNetworkDespawn(){Equipped.OnValueChanged-=Changed;survival.Crouched.OnValueChanged-=StanceChanged;Reloading.OnValueChanged-=ReloadChanged;}
-        void Changed(int oldValue,int newValue){LastShot=-10;ApplyVisuals();}
+        void Changed(int oldValue,int newValue){LastShot=-10;pendingShot=-1;ApplyVisuals();}
         void StanceChanged(bool oldValue,bool newValue)=>ApplyVisuals();
         void ReloadChanged(bool oldValue,bool newValue){if(newValue)reloadStarted=Time.unscaledTime;}
         void ApplyVisuals()
@@ -73,7 +76,8 @@ namespace SurvivalWorld
             {
                 var cam=TacticalCamera.Instance;if(!cam)return;
                 nextLocalShot=Time.unscaledTime+(IsPistol? .30f:IsItem ? .7f : .13f);
-                FireRpc(cam.Aim(transform.position,transform.eulerAngles.y),IsItem&&!ControlInput.Fire?2:1);
+                var aimSample=survival.LocalAim;
+                FireRpc(aimSample.x,aimSample.y,survival.AimSequence,Equipped.Value,IsItem&&!ControlInput.Fire?2:1);
             }
         }
         public void SelectSlot(int slot){if(IsOwner&&IsSpawned)EquipRpc(slot);}
@@ -93,11 +97,16 @@ namespace SurvivalWorld
             reloadingSlot=Equipped.Value;Reloading.Value=true;reloadFinish=Time.time+(reloadingSlot==2?1.3f:BakedMotion.Duration("rifle.reload",1.75f));
         }
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
-        void FireRpc(float aimYaw,int attack)
+        void FireRpc(float aimYaw,float aimRange,uint sequence,int slot,int attack)
         {
-            if(float.IsNaN(aimYaw)||float.IsInfinity(aimYaw)||(survival.Health.Value<=0||survival.TestDead.Value)||survival.Airborne.Value||Reloading.Value||(!IsGun&&!IsItem)||(IsGun&&CurrentRounds<=0)||Time.time<nextServerShot)return;
+            if(slot!=Equipped.Value||float.IsNaN(aimYaw)||float.IsInfinity(aimYaw)||float.IsNaN(aimRange)||float.IsInfinity(aimRange)||(survival.Health.Value<=0||survival.TestDead.Value)||survival.Airborne.Value||Reloading.Value||(!IsGun&&!IsItem)||(IsGun&&CurrentRounds<=0)||Time.time<nextServerShot)return;
             // Trust no client hit decision or ammo state. Restrict angle to the authoritative heading.
             if(Mathf.Abs(Mathf.DeltaAngle(survival.AimYaw.Value,aimYaw))>35||Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y,aimYaw))>70)return;
+            // An older reliable request can arrive after a newer movement packet. Never rewind
+            // the pose; accept the shot only if it is still close to the latest aim.
+            if(!survival.ApplyAim(aimYaw,aimRange,sequence)&&
+                (Mathf.Abs(Mathf.DeltaAngle(survival.AimYaw.Value,aimYaw))>5||
+                 Mathf.Abs(survival.AimRange.Value-aimRange)>2))return;
             if(IsItem)
             {
                 attack=attack==2?2:1;nextServerShot=Time.time+BakedMotion.Duration(attack==2?"knife.attack2":"knife.attack",.8f);
@@ -107,31 +116,46 @@ namespace SurvivalWorld
                 }
                 ItemFxRpc(attack);return;
             }
-            nextServerShot=Time.time+Mathf.Max(IsPistol? .24f:.14f,BakedMotion.Duration(IsPistol?"pistol.fire":"rifle.fire",.15f));
-            if(IsPistol)SidearmRounds.Value--;else PrimaryRounds.Value--;
-            Vector3 direction=Quaternion.Euler(0,aimYaw,0)*Vector3.forward;
-            Vector3 start=transform.position+Vector3.up*(survival.Crouched.Value? .85f:1.35f);
+            // Resolve after BakedMotion.LateUpdate, on the server's own final IK pose.
+            pendingShot=slot;
+        }
+        void LateUpdate()
+        {
+            if(!IsSpawned||!IsServer||pendingShot<0)return;
+            int slot=pendingShot;pendingShot=-1;
+            if(slot!=Equipped.Value||!IsGun||Reloading.Value||survival.Airborne.Value||survival.TestDead.Value||
+                survival.Health.Value<=0||CurrentRounds<=0||Time.time<nextServerShot||!motion||!motion.TryGetShotRay(out var ray))return;
+            var start=ray.origin;var direction=ray.direction;
             Vector3 end=start+direction*70;
             bool target=false;
-            var hits=Physics.RaycastAll(start,direction,70,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            // A protruding muzzle must not let the player shoot through nearby walls.
+            var body=transform.position+Vector3.up*PlayerSurvival.AimHeight(survival.Crouched.Value);
+            var toMuzzle=start-body;
+            Physics.SyncTransforms();
+            if(toMuzzle.sqrMagnitude>.0001f&&FirstExternalHit(body,toMuzzle.normalized,toMuzzle.magnitude,out _))return;
+            nextServerShot=Time.time+Mathf.Max(IsPistol? .24f:.14f,BakedMotion.Duration(IsPistol?"pistol.fire":"rifle.fire",.15f));
+            if(IsPistol)SidearmRounds.Value--;else PrimaryRounds.Value--;
+            if(FirstExternalHit(start,direction,70,out var hit))
+                {end=hit.point;target=hit.collider.GetComponentInParent<PracticeTarget>()!=null;}
+            if(target)TargetHits.Value++;
+            FireFxRpc(start,end,target);
+        }
+        bool FirstExternalHit(Vector3 start,Vector3 direction,float length,out RaycastHit first)
+        {
+            var hits=Physics.RaycastAll(start,direction,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             Array.Sort(hits,(a,b)=>a.distance.CompareTo(b.distance));
             foreach(var hit in hits)
             {
                 if(hit.collider.transform.IsChildOf(transform))continue;
-                end=hit.point;target=hit.collider.GetComponentInParent<PracticeTarget>()!=null;
-                // Cooperative prototype: players block a shot but do not suffer friendly fire.
-                break;
+                first=hit;return true;
             }
-            if(target)TargetHits.Value++;
-            FireFxRpc(start,end,target);
+            first=default;return false;
         }
         [Rpc(SendTo.Everyone,InvokePermission=RpcInvokePermission.Server)]
         void FireFxRpc(Vector3 start,Vector3 end,bool target)
         {
             LastShot=Time.unscaledTime;
             if(!IsClient)return;
-            var visual=Current;
-            if(visual!=null&&visual.muzzle)start=visual.muzzle.position;
             if(!tracerMaterial)return;
             var obj=new GameObject("Shot FX");var line=obj.AddComponent<LineRenderer>();
             line.useWorldSpace=true;line.positionCount=2;line.SetPosition(0,start);line.SetPosition(1,end);

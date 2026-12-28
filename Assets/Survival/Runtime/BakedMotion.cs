@@ -109,18 +109,82 @@ namespace SurvivalWorld
         void PistolGrip(Clip c)
         {
             if(!Has(c.name+" "+c.pack,"pistol","handgun")||!Has(c.name,"idle","walk","run","strafe","aim","shoot","fire","crouch","kneel","jump","turn")||Has(c.name,"reload","throw","whip","death","hit","fall","holster","draw"))return;
-            var arm=Bone("arm_stretch.l");var elbow=Bone("forearm_stretch.l");var hand=Bone("hand.l");
+            var hand=Bone("hand.l");
             var r=Palm("r");var l=Palm("l");var delta=l-r;float gap=delta.magnitude;if(gap<=.048f||gap>=.34f)return;
             float w=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.34f,gap));
             var goal=Vector3.Lerp(l,r+delta*.048f/gap,w)-(l-hand.position);
-            var p=arm.position;var e=elbow.position;var h=hand.position;var handQ=hand.rotation;
+            SolveArm("l",goal,hand.rotation);
+        }
+        // Reuse the two-bone grip solver for both arms. Preserve the animated elbow pole,
+        // never stretch the bones, and avoid fully locked or fully folded elbows.
+        void SolveArm(string side,Vector3 goal,Quaternion handQ)
+        {
+            var arm=Bone("arm_stretch."+side);var elbow=Bone("forearm_stretch."+side);var hand=Bone("hand."+side);
+            var p=arm.position;var e=elbow.position;var h=hand.position;
             float l1=Vector3.Distance(e,p),l2=Vector3.Distance(h,e);var axis=goal-p;float d=axis.magnitude;
-            if(d<.001f||l1<.001f||l2<.001f)return;axis/=d;d=Mathf.Clamp(d,Mathf.Abs(l1-l2)+.002f,l1+l2-.002f);
+            if(d<.001f||l1<.001f||l2<.001f)return;axis/=d;
+            // Law of cosines: constrain elbow flexion to 5–155 degrees.
+            float Reach(float flex)=>Mathf.Sqrt(l1*l1+l2*l2+2*l1*l2*Mathf.Cos(flex*Mathf.Deg2Rad));
+            d=Mathf.Clamp(d,Reach(155),Reach(5));
             var pole=Vector3.ProjectOnPlane(e-p,axis);if(pole.sqrMagnitude<1e-8f)pole=Vector3.ProjectOnPlane(Vector3.down,axis);
             if(pole.sqrMagnitude<1e-8f)pole=Vector3.ProjectOnPlane(Vector3.right,axis);pole.Normalize();
             float x=(l1*l1+d*d-l2*l2)/(2*d),y=Mathf.Sqrt(Mathf.Max(0,l1*l1-x*x));
             arm.rotation=Quaternion.FromToRotation(e-p,axis*x+pole*y)*arm.rotation;
             elbow.rotation=Quaternion.FromToRotation(hand.position-elbow.position,p+axis*d-elbow.position)*elbow.rotation;hand.rotation=handQ;
+        }
+        int shotPoseFrame=-1,shotPoseSlot=-1;
+        public bool TryGetShotRay(out Ray ray)
+        {
+            ray=default;
+            var weapon=combat.Current;
+            if(shotPoseFrame!=Time.frameCount||shotPoseSlot!=combat.Equipped.Value||weapon==null||!weapon.muzzle)return false;
+            ray=new Ray(weapon.muzzle.position,weapon.muzzle.forward);
+            return true;
+        }
+        Vector3 BoundedDirection(Vector3 from,Vector2 aim,bool crouch)
+        {
+            float body=visual.eulerAngles.y;
+            float yaw=body+Mathf.Clamp(Mathf.DeltaAngle(body,aim.x),-PlayerSurvival.MaxAimTwist,PlayerSurvival.MaxAimTwist);
+            var target=survival.transform.position+Vector3.up*PlayerSurvival.AimHeight(crouch)+Quaternion.Euler(0,yaw,0)*Vector3.forward*aim.y;
+            var d=target-from;
+            float flat=new Vector2(d.x,d.z).magnitude;
+            float actualYaw=flat>.001f?Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg:yaw;
+            actualYaw=body+Mathf.Clamp(Mathf.DeltaAngle(body,actualYaw),-PlayerSurvival.MaxAimTwist,PlayerSurvival.MaxAimTwist);
+            float pitch=Mathf.Clamp(Mathf.Atan2(d.y,flat)*Mathf.Rad2Deg,-PlayerSurvival.MaxAimPitch,PlayerSurvival.MaxAimPitch);
+            return Quaternion.Euler(-pitch,actualYaw,0)*Vector3.forward;
+        }
+        void AimWeapon(Vector2 aim,bool crouch)
+        {
+            var w=combat.Current;if(w==null||!w.muzzle)return;
+            var mount=combat.mount;var rh=Bone("hand.r");var lh=Bone("hand.l");
+            // Preserve the calibrated right-hand transform and the existing support grip
+            // in weapon coordinates. Never turn only the prop and leave the hands behind.
+            var mountFromPalm=Quaternion.Inverse(rh.rotation)*(mount.position-Palm("r"));
+            var mountFromHand=Quaternion.Inverse(rh.rotation)*mount.rotation;
+            var support=Palm("l");
+            if(combat.Equipped.Value==3&&w.foregrip&&w.root&&w.foregrip!=w.root.transform&&Vector3.Distance(support,w.foregrip.position)<.22f)
+                support=w.foregrip.position;
+            var leftPalm=mount.InverseTransformPoint(support);
+            var leftHand=Quaternion.Inverse(mount.rotation)*lh.rotation;
+            var leftWristToPalm=Quaternion.Inverse(lh.rotation)*(Palm("l")-lh.position);
+            var total=Quaternion.identity;
+            for(int i=0;i<3;i++)
+            {
+                var wanted=BoundedDirection(w.muzzle.position,aim,crouch);
+                var actual=w.muzzle.forward;
+                var correction=Quaternion.FromToRotation(actual,wanted);
+                var bounded=Quaternion.RotateTowards(Quaternion.identity,correction*total,75);
+                correction=bounded*Quaternion.Inverse(total);total=bounded;
+                var palm=Palm("r");var wristToPalm=Quaternion.Inverse(rh.rotation)*(palm-rh.position);
+                var handQ=correction*rh.rotation;
+                SolveArm("r",palm-handQ*wristToPalm,handQ);
+                mount.SetPositionAndRotation(Palm("r")+rh.rotation*mountFromPalm,rh.rotation*mountFromHand);
+                var leftQ=mount.rotation*leftHand;
+                SolveArm("l",mount.TransformPoint(leftPalm)-leftQ*leftWristToPalm,leftQ);
+            }
+            // Do not fire an off-axis shot if the requested pose cannot be reached.
+            if(Vector3.Angle(w.muzzle.forward,BoundedDirection(w.muzzle.position,aim,crouch))<=5f)
+            {shotPoseFrame=Time.frameCount;shotPoseSlot=combat.Equipped.Value;}
         }
         void Switch(int index,float dur)
         {
@@ -130,6 +194,7 @@ namespace SurvivalWorld
         }
         void LateUpdate()
         {
+            shotPoseFrame=-1;
             if(!initialized)return;
             float dt=Mathf.Min(.1f,Time.deltaTime);bool play=survival&&survival.IsSpawned;
             int weapon=play?combat.Equipped.Value:0;bool crouch=play&&survival.Crouched.Value,air=play&&survival.Airborne.Value;
@@ -152,7 +217,10 @@ namespace SurvivalWorld
             Switch(index,air? .09f:stance? .36f:crouch? .28f:.14f);oldCrouch=crouch;
             if(active<0)return;var c=data.clips[active];
             if(air&&jump>=0)clipTime=Mathf.Clamp(jumpElapsed,0,c.duration);
-            else {float rate=play&&moving&&weapon==2&&c.referenceSpeed>0?(crouch?1.2f:run?3f:combat.Aiming.Value?1.35f:1.65f)/c.referenceSpeed:1;
+            else {float speed=play?survival.MoveVector.Value.magnitude:0;
+                // Retain original authored gait cadence; use actual server displacement for every family.
+                float reference=c.referenceSpeed>0?c.referenceSpeed:crouch?1.2f:run?3f:1.65f;
+                float rate=play&&moving&&!dead?Mathf.Clamp(speed/reference,.15f,3f):1;
                 clipTime=dead?Mathf.Min(c.duration,clipTime+dt):Mathf.Repeat(clipTime+dt*rate,c.duration);}
             // Actions use the same role selection as the HTML test. Gun recoil is relative, not a second aiming pose.
             int act=-1;float at=0;
@@ -200,7 +268,7 @@ namespace SurvivalWorld
             }
             for(int i=0;i<bones.Length;i++)lastPose[i]=bones[i].localRotation;lastHip=hip.localPosition;lastGround=poseRoot.localPosition.y+(play&&air?survival.JumpLift.Value:0);hasPose=true;
             if(!(play&&combat.Reloading.Value))PistolGrip(c);
-            if(play&&!air&&!dead){float twist=Mathf.Clamp(Mathf.DeltaAngle(visual.eulerAngles.y,survival.AimYaw.Value),-60,60);
+            if(play&&!air&&!dead){float twist=Mathf.Clamp(Mathf.DeltaAngle(visual.eulerAngles.y,survival.PoseAim.x),-PlayerSurvival.MaxAimTwist,PlayerSurvival.MaxAimTwist);
                 var s1=Bone("spine_01.x");var s2=Bone("spine_02.x");s1.rotation=Quaternion.AngleAxis(twist*.4f,Vector3.up)*s1.rotation;s2.rotation=Quaternion.AngleAxis(twist*.6f,Vector3.up)*s2.rotation;}
             if(cap){var q=Quaternion.Inverse(visual.rotation)*head.rotation*Quaternion.Inverse(headRest);cap.localPosition=visual.InverseTransformPoint(head.position)+q*capOffset;cap.localRotation=q;}
             if(!play||effective==0||!combat.mount)return;
@@ -211,6 +279,8 @@ namespace SurvivalWorld
             rot=rot*Quaternion.AngleAxis(yaw,Vector3.up)*Quaternion.AngleAxis(pitch,Vector3.right);
             Vector3 offset=effective==3?new(-.01f,-.005f,.005f):effective==2?new(-.01f,.015f,.03f):Vector3.zero;
             combat.mount.SetPositionAndRotation(right+rot*offset,rot);
+            if(effective>=2&&!dead&&!air&&!combat.Reloading.Value&&(ac==null||additive))
+                AimWeapon(survival.PoseAim,crouch);
         }
     }
 }

@@ -29,7 +29,13 @@ namespace SurvivalWorld
         public static float Zoom {
             get {
 #if ENABLE_INPUT_SYSTEM
-                return Mouse.current==null?0:Mouse.current.scroll.ReadValue().y/120f;
+                if(Mouse.current==null)return 0;
+                float delta=Mouse.current.scroll.ReadValue().y;
+                // Uniform mode already reports one unit per notch. Legacy Windows mode reports 120.
+                if(InputSystem.settings.scrollDeltaBehavior==InputSettings.ScrollDeltaBehavior.KeepPlatformSpecificInputRange &&
+                    (Application.platform==RuntimePlatform.WindowsEditor||Application.platform==RuntimePlatform.WindowsPlayer))
+                    delta/=120f;
+                return delta;
 #else
                 return Input.mouseScrollDelta.y;
 #endif
