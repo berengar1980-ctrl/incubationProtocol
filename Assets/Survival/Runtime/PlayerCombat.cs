@@ -112,7 +112,11 @@ namespace SurvivalWorld
                 attack=attack==2?2:1;nextServerShot=Time.time+BakedMotion.Duration(attack==2?"knife.attack2":"knife.attack",.8f);
                 if(Equipped.Value==1)
                 {
-                    if(Physics.Raycast(transform.position+Vector3.up*1.1f,Quaternion.Euler(0,aimYaw,0)*Vector3.forward,out var hit,1.8f)&&hit.collider.GetComponentInParent<PracticeTarget>())TargetHits.Value++;
+                    if(FirstExternalHit(transform.position+Vector3.up*1.1f,Quaternion.Euler(0,aimYaw,0)*Vector3.forward,1.8f,out var hit))
+                    {
+                        if(hit.collider.GetComponentInParent<PracticeTarget>())TargetHits.Value++;
+                        if(hit.collider.GetComponentInParent<ZombieAgent>() is ZombieAgent zombie)zombie.TakeDamage(30f);
+                    }
                 }
                 ItemFxRpc(attack);return;
             }
@@ -136,7 +140,10 @@ namespace SurvivalWorld
             nextServerShot=Time.time+Mathf.Max(IsPistol? .24f:.14f,BakedMotion.Duration(IsPistol?"pistol.fire":"rifle.fire",.15f));
             if(IsPistol)SidearmRounds.Value--;else PrimaryRounds.Value--;
             if(FirstExternalHit(start,direction,70,out var hit))
-                {end=hit.point;target=hit.collider.GetComponentInParent<PracticeTarget>()!=null;}
+                {
+                    end=hit.point;target=hit.collider.GetComponentInParent<PracticeTarget>()!=null;
+                    if(hit.collider.GetComponentInParent<ZombieAgent>() is ZombieAgent zombie)zombie.TakeDamage(IsPistol?24f:20f);
+                }
             if(target)TargetHits.Value++;
             FireFxRpc(start,end,target);
         }
