@@ -124,6 +124,14 @@ namespace SurvivalWorld
                 if(TacticalCamera.Instance && TacticalCamera.Instance.TryGetComponent<Camera>(out var camera))camera.backgroundColor=haze;
             }
         }
+        public bool IsDay=>Hours.Value>=6&&Hours.Value<18;
+        public void ToggleDayNight()
+        {
+            if(!IsSpawned||!IsServer)return;
+            clock=IsDay?0f:12f;
+            Hours.Value=clock;
+            SaveNow();
+        }
         void ReadSave()
         {
             int seed=WorldStreamer.Instance.world.seed; save=new SaveData{seed=seed};

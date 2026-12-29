@@ -218,9 +218,10 @@ namespace SurvivalWorld
             if(active<0)return;var c=data.clips[active];
             if(air&&jump>=0)clipTime=Mathf.Clamp(jumpElapsed,0,c.duration);
             else {float speed=play?survival.MoveVector.Value.magnitude:0;
-                // Retain original authored gait cadence; use actual server displacement for every family.
+                // Running keeps the pre-speed-change clip cadence (all families; pistol used 3 m/s / authored reference).
+                // World movement remains 5 m/s. Do not couple sprint animation frequency to travel speed.
                 float reference=c.referenceSpeed>0?c.referenceSpeed:crouch?1.2f:run?3f:1.65f;
-                float rate=play&&moving&&!dead?Mathf.Clamp(speed/reference,.15f,3f):1;
+                float rate=play&&moving&&!dead?(run&&!crouch?(weapon==2&&c.referenceSpeed>0?3f/c.referenceSpeed:1f):Mathf.Clamp(speed/reference,.15f,3f)):1;
                 clipTime=dead?Mathf.Min(c.duration,clipTime+dt):Mathf.Repeat(clipTime+dt*rate,c.duration);}
             // Actions use the same role selection as the HTML test. Gun recoil is relative, not a second aiming pose.
             int act=-1;float at=0;

@@ -106,15 +106,18 @@ namespace SurvivalWorld
                 lake.transform.position=p+new Vector3(250,20,250);
             }
             UrbanLayout.Populate(this,c,parent);
-            if(!UrbanLayout.IsUrbanChunk(c)&&!HasLake(c)&&(c.x*17+c.y*31)%13==0)
+            if(!UrbanLayout.IsUrbanChunk(c)&&!HasLake(c))
             {
+                // A supply stop per wilderness chunk, plus roadside caches on the main road.
                 float x=p.x+150,z=p.z+150;
-                Place(shed,x,z,0,parent); Place(supply,x+7,z,0,parent);
+                if((c.x*17+c.y*31)%13==0)Place(shed,x,z,0,parent);
+                PlaceSupply(x+7,z,parent,2,4,1);
+                if(c.x==16)for(int dz=70;dz<500;dz+=180)PlaceSupply(138,p.z+dz,parent,2,3,1);
             }
         }
-        public void Place(GameObject prefab,float x,float z,float yaw,Transform parent,float scale=1,float lift=0)
+        public GameObject Place(GameObject prefab,float x,float z,float yaw,Transform parent,float scale=1,float lift=0)
             {
-                if(!prefab) return;
+                if(!prefab) return null;
                 GameObject obj;
 #if UNITY_EDITOR
                 if(!Application.isPlaying && UnityEditor.PrefabUtility.IsPartOfPrefabAsset(prefab))
@@ -126,7 +129,14 @@ namespace SurvivalWorld
 #endif
                     obj=Instantiate(prefab,new Vector3(x,Height(x,z)+lift,z),Quaternion.Euler(0,yaw,0),parent);
                 obj.transform.localScale*=scale;
+                return obj;
             }
+        public void PlaceSupply(float x,float z,Transform parent,int food,int water,int scrap=0,float scale=1,float lift=0)
+        {
+            var obj=Place(supply,x,z,0,parent,scale,lift);
+            if(obj&&obj.TryGetComponent<SupplyPoint>(out var point))
+            {point.food=food;point.water=water;point.scrap=scrap;}
+        }
         public Vector3 Spawn(int slot) { float x=slot==0?133:136; return new Vector3(x,Height(x,196)+.08f,196); }
     }
 }

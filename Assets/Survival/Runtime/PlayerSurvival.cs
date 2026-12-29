@@ -37,6 +37,7 @@ namespace SurvivalWorld
         CharacterController controller;
         Vector3 input, lastVisualPos;
         float heading, lastInput, vertical, sendAt, supplyAt, actionAt, saveAt;
+        public const float SupplyCooldown=10f;
         bool sprint;
         public string Profile { get; private set; }
         public bool IsDead=>Health.Value<=0;
@@ -228,7 +229,7 @@ namespace SurvivalWorld
             if(Time.unscaledTime<supplyAt||Health.Value<=0) return;
             var supply=SupplyPoint.Nearest(transform.position);
             if(!supply) return;
-            supplyAt=Time.unscaledTime+25;
+            supplyAt=Time.unscaledTime+SupplyCooldown;
             Food.Value=Mathf.Min(20,Food.Value+Mathf.Max(0,supply.food));
             Water.Value=Mathf.Min(20,Water.Value+Mathf.Max(0,supply.water));
             Scrap.Value=Mathf.Min(99,Scrap.Value+Mathf.Max(0,supply.scrap));

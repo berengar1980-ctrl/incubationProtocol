@@ -95,6 +95,14 @@ namespace SurvivalWorld
             if(GUILayout.Button("Verbindung trennen",GUILayout.Height(30)))session.Stop();
             GUILayout.EndArea();
         }
+        void DrawSupplyMarker(SupplyPoint point,float distance)
+        {
+            if(distance>35||!TacticalCamera.Instance||!TacticalCamera.Instance.TryGetComponent<Camera>(out var camera))return;
+            var screen=camera.WorldToScreenPoint(point.transform.position+Vector3.up*1.1f);
+            if(screen.z<=0||screen.x<0||screen.x>Screen.width||screen.y<0||screen.y>Screen.height)return;
+            var old=GUI.color;GUI.color=new Color(1,.75f,.30f);
+            GUI.Label(new Rect(screen.x-60,Screen.height-screen.y-18,120,23),$"Vorräte {distance:0} m",barText);GUI.color=old;
+        }
         void OnGUI()
         {
             if(!session||!session.manager)return;Init();
@@ -116,10 +124,11 @@ namespace SurvivalWorld
             }
             var obj=n.LocalClient?.PlayerObject;
             if(obj&&obj.TryGetComponent<PlayerSurvival>(out var deadPlayer)&&deadPlayer.IsDead){GameOver(deadPlayer);return;}
-            GUILayout.BeginArea(new Rect(12,12,270,475),panel);
+            GUILayout.BeginArea(new Rect(12,12,270,550),panel);
             GUILayout.Label(n.IsHost?"incubation / HOST":"incubation / CLIENT",heading);
             float hour=session.Hours.Value;
             GUILayout.Label($"Tagzeit  {(int)hour:00}:{(int)((hour%1)*60):00}  ·  Chunks {WorldStreamer.Instance.LoadedCount}",body);
+            if(n.IsServer&&GUILayout.Button(session.IsDay?"Auf Nacht umschalten":"Auf Tag umschalten"))session.ToggleDayNight();
             var zombies=ZombieDirector.Instance;
             GUILayout.Label(zombies?$"Zombies im Umkreis: {zombies.LocalCount} ({zombies.ViewRadius:0} m)": "Zombie-System nicht eingerichtet",body);
             if(zombies&&(n.IsServer||zombies.Status.Contains("fehlt")||zombies.Status.Contains("spät")||zombies.Status.Contains("unvollständig")))GUILayout.Label(zombies.Status,body);
@@ -138,12 +147,34 @@ namespace SurvivalWorld
                     GUILayout.Label("1–4 Waffen · LMB Aktion · RMB Zielen / Messer 2",body);
                 }
                 var s=SupplyPoint.Nearest(p.transform.position);
-                GUILayout.Label(s?"F – Vorräte und Munition (25 s Abklingzeit)":"WASD · Shift Sprint · Strg Ducken · Space Sprung · G Geste · Rad Zoom",body);
+                if(s)
+                {
+                    if(GUILayout.Button($"F – Vorräte: +{s.food} Essen / +{s.water} Wasser"))p.InteractRpc();
+                    GUILayout.Label($"Nachfüllen alle {PlayerSurvival.SupplyCooldown:0} s möglich",body);
+                }
+                else
+                {
+                    var nearby=SupplyPoint.Nearest(p.transform.position,100);
+                    if(nearby)
+                    {
+                        var delta=nearby.transform.position-p.transform.position;
+                        string[] directions={"N","NO","O","SO","S","SW","W","NW"};
+                        int octant=Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,360)/45)%8;
+                        GUILayout.Label($"Vorräte: {delta.magnitude:0} m · {directions[octant]} (orange Kiste)",body);
+                    }
+                    else GUILayout.Label("Keine Vorräte innerhalb von 100 m",body);
+                }
+                GUILayout.Label("WASD · Shift Sprint · Strg Ducken · Space Sprung · G Geste · Rad Zoom",body);
             }
             else GUILayout.Label(session.Status,body);
             if(n.IsServer&&GUILayout.Button("Jetzt speichern"))session.SaveNow();
             if(GUILayout.Button("Verbindung trennen"))session.Stop();
             GUILayout.EndArea();
+            if(obj&&obj.TryGetComponent<PlayerSurvival>(out var alive))
+            {
+                var marker=SupplyPoint.Nearest(alive.transform.position,35);
+                if(marker)DrawSupplyMarker(marker,Vector3.Distance(marker.transform.position,alive.transform.position));
+            }
             if(obj&&obj.TryGetComponent<PlayerCombat>(out var equipment))
             {
                 float width=Mathf.Min(Screen.width-24,770);
