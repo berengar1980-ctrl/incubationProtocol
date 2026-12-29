@@ -39,12 +39,15 @@ namespace SurvivalWorld
         float heading, lastInput, vertical, sendAt, supplyAt, actionAt, saveAt;
         bool sprint;
         public string Profile { get; private set; }
+        public bool IsDead=>Health.Value<=0;
+        float safeUntil;
+        public bool RespawnProtected=>IsServer&&Time.time<safeUntil;
         void Awake(){controller=GetComponent<CharacterController>();controller.enabled=false;appearance=GetComponentInChildren<CharacterAppearance>(true);}
         public override void OnNetworkSpawn()
         {
             lastVisualPos=transform.position;
             localAim=new Vector2(transform.eulerAngles.y,20);aimSequence=serverAimSequence=0;receivedAim=false;
-            Appearance.OnValueChanged+=StyleChanged;
+            Appearance.OnValueChanged+=StyleChanged;Health.OnValueChanged+=HealthChanged;
             if(appearance)appearance.Apply(Appearance.Value);
             if(IsServer)
             {
@@ -66,7 +69,7 @@ namespace SurvivalWorld
         }
         public override void OnNetworkDespawn()
         {
-            Appearance.OnValueChanged-=StyleChanged;
+            Appearance.OnValueChanged-=StyleChanged;Health.OnValueChanged-=HealthChanged;
             if(IsServer && GameSession.Instance) GameSession.Instance.Capture(this);
             if(IsOwner && TacticalCamera.Instance && TacticalCamera.Instance.target==transform) TacticalCamera.Instance.target=null;
             controller.enabled=false;
@@ -74,7 +77,7 @@ namespace SurvivalWorld
         void Update()
         {
             if(!IsSpawned) return;
-            if(IsOwner)
+            if(IsOwner&&!IsDead)
             {
                 var cam=TacticalCamera.Instance;
                 if(ControlInput.Crouch&&!Airborne.Value)localCrouch=!localCrouch;
@@ -99,11 +102,15 @@ namespace SurvivalWorld
             }
             lastVisualPos=transform.position;
         }
+        void HealthChanged(float oldValue,float newValue)
+        {
+            if(IsOwner&&oldValue<=0&&newValue>0){localCrouch=false;localAim=new Vector2(AimYaw.Value,AimRange.Value);sendAt=0;}
+        }
         void StyleChanged(int oldValue,int newValue){if(appearance)appearance.Apply(newValue);}
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
         void SetStyleRpc(int value){Appearance.Value=CharacterAppearance.Clamp(value);}
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
-        void JumpRpc(){jumpQueued=true;}
+        void JumpRpc(){if(!IsDead)jumpQueued=true;}
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
         void GestureRpc()
         {
@@ -113,14 +120,14 @@ namespace SurvivalWorld
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
         void TestRpc(bool dead)
         {
-            if(!Debug.isDebugBuild||OwnerClientId!=Unity.Netcode.NetworkManager.ServerClientId)return;
+            if(IsDead||!Debug.isDebugBuild||OwnerClientId!=Unity.Netcode.NetworkManager.ServerClientId)return;
             if(dead)TestDead.Value=!TestDead.Value;else HitIndex.Value++;
         }
         static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner,Delivery=RpcDelivery.Unreliable)]
         void InputRpc(float x,float z,float yaw,float range,uint sequence,bool running,bool crouch)
         {
-            if(!Finite(x)||!Finite(z)||!Finite(yaw)||!Finite(range)) return;
+            if(IsDead||!Finite(x)||!Finite(z)||!Finite(yaw)||!Finite(range)) return;
             input=Vector3.ClampMagnitude(new Vector3(x,0,z),1); ApplyAim(yaw,range,sequence);
             sprint=running;if(!Airborne.Value)Crouched.Value=crouch;lastInput=Time.unscaledTime;
         }
@@ -138,6 +145,15 @@ namespace SurvivalWorld
         {
             if(!IsSpawned||!IsServer) return;
             float dt=Time.fixedDeltaTime;
+            // Death is terminal until an explicit, server-authorized restart. Never regenerate from zero HP.
+            if(IsDead)
+            {
+                input=Vector3.zero;sprint=false;jumpQueued=false;Running.Value=false;MoveVector.Value=Vector3.zero;
+                Airborne.Value=false;JumpClip.Value=-1;JumpLift.Value=0;
+                vertical=controller.isGrounded?-2:Mathf.Max(-30,vertical-20*dt);controller.Move(Vector3.up*(vertical*dt));
+                if(Time.unscaledTime>=saveAt){saveAt=Time.unscaledTime+2;GameSession.Instance.Capture(this);}
+                return;
+            }
             if(Time.unscaledTime-lastInput>.4f){input=Vector3.zero;sprint=false;}
             var combat=GetComponent<PlayerCombat>();
             if(jumpQueued){
@@ -186,6 +202,26 @@ namespace SurvivalWorld
             else if(Hunger.Value>65&&Thirst.Value>65) Health.Value=Mathf.Min(100,Health.Value+dt*.3f);
             if(Time.unscaledTime>=saveAt){ saveAt=Time.unscaledTime+2; GameSession.Instance.Capture(this); }
         }
+        // Restart only this dead avatar; do not reset the shared world or other profiles.
+        [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
+        public void RestartRpc()
+        {
+            if(!IsSpawned||!IsServer||!IsDead||!WorldStreamer.Instance||!WorldStreamer.Instance.world||!GameSession.Instance)return;
+            int slot=OwnerClientId==Unity.Netcode.NetworkManager.ServerClientId?0:1;
+            var stream=WorldStreamer.Instance;var position=stream.world.Spawn(slot);position.y=Mathf.Max(position.y,stream.world.Height(position.x,position.z)+.15f);stream.EnsureAt(position);
+            input=Vector3.zero;jumpMove=Vector3.zero;sprint=false;jumpQueued=false;vertical=0;jumpSpeed=0;jumpYaw=0;
+            Crouched.Value=false;Running.Value=false;Airborne.Value=false;MoveVector.Value=Vector3.zero;
+            JumpClip.Value=-1;JumpLift.Value=0;JumpStart.Value=0;TestDead.Value=false;GestureIndex.Value=-1;HitIndex.Value=0;
+            heading=0;AimYaw.Value=0;AimRange.Value=20;lastInput=Time.unscaledTime;nextGesture=0;supplyAt=0;actionAt=0;
+            controller.enabled=false;controller.height=1.85f;controller.center=Vector3.up*.925f;controller.stepOffset=.25f;
+            transform.SetPositionAndRotation(position,Quaternion.identity);controller.enabled=true;
+            GetComponent<NetworkTransform>().Teleport(position,Quaternion.identity,transform.localScale);
+            lastVisualPos=position;
+            if(TryGetComponent<PlayerCombat>(out var combat))combat.ResetForRestart();
+            Hunger.Value=100;Thirst.Value=100;Food.Value=2;Water.Value=2;Scrap.Value=0;
+            safeUntil=Time.time+5f;Health.Value=100;
+            GameSession.Instance.SaveNow();
+        }
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
         public void InteractRpc()
         {
@@ -201,7 +237,7 @@ namespace SurvivalWorld
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
         public void ConsumeRpc(int item)
         {
-            if(Time.unscaledTime<actionAt) return;
+            if(IsDead||Time.unscaledTime<actionAt) return;
             actionAt=Time.unscaledTime+.35f;
             if(item==0&&Food.Value>0&&Hunger.Value<100){Food.Value--;Hunger.Value=Mathf.Min(100,Hunger.Value+30);}
             if(item==1&&Water.Value>0&&Thirst.Value<100){Water.Value--;Thirst.Value=Mathf.Min(100,Thirst.Value+35);}

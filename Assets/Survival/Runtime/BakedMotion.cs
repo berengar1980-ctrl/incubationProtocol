@@ -205,7 +205,7 @@ namespace SurvivalWorld
             string role=family+(crouch?(moving?".crouch."+dir:".crouchIdle"):(moving?(run?".run.":".walk.")+dir:".idle"));
             int index=play?Role(role):preview>=0?preview:Role("free.idle");
             bool dead=play&&(survival.Health.Value<=0||survival.TestDead.Value);
-            if(dead)index=Role(crouch?"rifle.deadCrouch":"rifle.dead");
+            if(dead){index=Role(crouch?"rifle.deadCrouch":"rifle.dead");gestureClip=-1;oldGesture=play?survival.GestureIndex.Value:-1;oldHit=play?survival.HitIndex.Value:0;air=false;}
             float jumpElapsed=play?survival.JumpElapsed:0;int jump=play?survival.JumpClip.Value:-1;
             if(air&&jump>=0)
             {

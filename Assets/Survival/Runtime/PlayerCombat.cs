@@ -16,6 +16,8 @@ namespace SurvivalWorld
     {
         // Fictional prototype balance values, stored separately per weapon.
         public const int SidearmCapacity=12,PrimaryCapacity=25;
+        // Temporary prototype setting: no magazine depletion and no reloading required.
+        public static readonly bool UnlimitedAmmo=true;
         public NetworkVariable<int> Equipped=new(0), SidearmRounds=new(SidearmCapacity), PrimaryRounds=new(PrimaryCapacity);
         public NetworkVariable<int> SidearmReserve=new(48), PrimaryReserve=new(75), TargetHits=new(0);
         public NetworkVariable<bool> Reloading=new(false), Aiming=new(false);
@@ -38,16 +40,32 @@ namespace SurvivalWorld
         public bool IsGun=>Equipped.Value==2||Equipped.Value==3;
         public bool IsPistol=>Equipped.Value==2;
         public bool IsItem=>Equipped.Value==1&&!survival.Crouched.Value;
-        public int CurrentRounds=>!IsGun?0:IsPistol?SidearmRounds.Value:PrimaryRounds.Value;
+        public int CurrentRounds=>!IsGun?0:UnlimitedAmmo?(IsPistol?SidearmCapacity:PrimaryCapacity):IsPistol?SidearmRounds.Value:PrimaryRounds.Value;
         public int CurrentReserve=>!IsGun?0:IsPistol?SidearmReserve.Value:PrimaryReserve.Value;
         void Awake(){survival=GetComponent<PlayerSurvival>();motion=GetComponent<BakedMotion>();}
         public override void OnNetworkSpawn()
         {
             if(IsServer && GameSession.Instance)GameSession.Instance.RestoreEquipment(this);
-            Equipped.OnValueChanged+=Changed;survival.Crouched.OnValueChanged+=StanceChanged;Reloading.OnValueChanged+=ReloadChanged;
+            Equipped.OnValueChanged+=Changed;survival.Crouched.OnValueChanged+=StanceChanged;Reloading.OnValueChanged+=ReloadChanged;survival.Health.OnValueChanged+=HealthChanged;
             ApplyVisuals();
         }
-        public override void OnNetworkDespawn(){Equipped.OnValueChanged-=Changed;survival.Crouched.OnValueChanged-=StanceChanged;Reloading.OnValueChanged-=ReloadChanged;}
+        public override void OnNetworkDespawn(){Equipped.OnValueChanged-=Changed;survival.Crouched.OnValueChanged-=StanceChanged;Reloading.OnValueChanged-=ReloadChanged;survival.Health.OnValueChanged-=HealthChanged;}
+        void HealthChanged(float oldValue,float newValue)
+        {
+            if(oldValue<=0||newValue<=0)
+            {
+                pendingShot=-1;LastShot=-10;nextLocalShot=Time.unscaledTime+.35f;
+                if(IsServer){Reloading.Value=false;Aiming.Value=false;}
+            }
+        }
+        internal void ResetForRestart()
+        {
+            if(!IsServer)return;
+            Equipped.Value=0;SidearmRounds.Value=SidearmCapacity;PrimaryRounds.Value=PrimaryCapacity;
+            SidearmReserve.Value=48;PrimaryReserve.Value=75;TargetHits.Value=0;
+            Reloading.Value=false;Aiming.Value=false;pendingShot=-1;LastShot=-10;LastAttack=1;
+            nextServerShot=Time.time+.35f;reloadFinish=0;
+        }
         void Changed(int oldValue,int newValue){LastShot=-10;pendingShot=-1;ApplyVisuals();}
         void StanceChanged(bool oldValue,bool newValue)=>ApplyVisuals();
         void ReloadChanged(bool oldValue,bool newValue){if(newValue)reloadStarted=Time.unscaledTime;}
@@ -57,7 +75,7 @@ namespace SurvivalWorld
         }
         void Update()
         {
-            if(!IsSpawned)return;
+            if(!IsSpawned||survival.IsDead)return;
             if(IsServer&&Reloading.Value&&Time.time>=reloadFinish)
             {
                 if(reloadingSlot==2)
@@ -69,7 +87,7 @@ namespace SurvivalWorld
             if(!IsOwner)return;
             int k=ControlInput.WeaponKey;
             if(k>=0&&k<weapons.Length)EquipRpc(k);
-            if(ControlInput.Reload||(ControlInput.Fire&&IsGun&&CurrentRounds==0&&!Reloading.Value))ReloadRpc();
+            if(!UnlimitedAmmo&&(ControlInput.Reload||(ControlInput.Fire&&IsGun&&CurrentRounds==0&&!Reloading.Value)))ReloadRpc();
             bool aim=ControlInput.Aim&&!ControlInput.PointerOverHud&&IsGun;
             if(aim!=Aiming.Value&&Time.unscaledTime>=aimSendAt){aimSendAt=Time.unscaledTime+.12f;AimRpc(aim);}
             if((ControlInput.Fire||IsItem&&ControlInput.Aim)&&!ControlInput.PointerOverHud&&Time.unscaledTime>=nextLocalShot&&!Reloading.Value&&(IsGun&&CurrentRounds>0||IsItem))
@@ -93,7 +111,7 @@ namespace SurvivalWorld
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
         public void ReloadRpc()
         {
-            if(!IsGun||survival.Airborne.Value||Reloading.Value||(survival.Health.Value<=0||survival.TestDead.Value)||CurrentRounds>=(IsPistol?SidearmCapacity:PrimaryCapacity)||CurrentReserve<=0)return;
+            if(UnlimitedAmmo||!IsGun||survival.Airborne.Value||Reloading.Value||(survival.Health.Value<=0||survival.TestDead.Value)||CurrentRounds>=(IsPistol?SidearmCapacity:PrimaryCapacity)||CurrentReserve<=0)return;
             reloadingSlot=Equipped.Value;Reloading.Value=true;reloadFinish=Time.time+(reloadingSlot==2?1.3f:BakedMotion.Duration("rifle.reload",1.75f));
         }
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner)]
@@ -138,7 +156,7 @@ namespace SurvivalWorld
             Physics.SyncTransforms();
             if(toMuzzle.sqrMagnitude>.0001f&&FirstExternalHit(body,toMuzzle.normalized,toMuzzle.magnitude,out _))return;
             nextServerShot=Time.time+Mathf.Max(IsPistol? .24f:.14f,BakedMotion.Duration(IsPistol?"pistol.fire":"rifle.fire",.15f));
-            if(IsPistol)SidearmRounds.Value--;else PrimaryRounds.Value--;
+            if(!UnlimitedAmmo){if(IsPistol)SidearmRounds.Value--;else PrimaryRounds.Value--;}
             if(FirstExternalHit(start,direction,70,out var hit))
                 {
                     end=hit.point;target=hit.collider.GetComponentInParent<PracticeTarget>()!=null;
