@@ -71,6 +71,17 @@ namespace SurvivalWorld
         }
         Quaternion Q(int o)=>new Quaternion(values[o],values[o+1],values[o+2],values[o+3]).normalized;
         Vector3 V(int o)=>new Vector3(values[o],values[o+1],values[o+2]);
+        // Used only by the temporary crowd mesh baker, never by the live player.
+        public void SampleImmediate(int index,float fraction)
+        {
+            if(!Ready||index<0||index>=library.clips.Length)return;
+            var clip=library.clips[index];int n=bones.Length,stride=n*4+3;
+            float f=Mathf.Clamp01(fraction)*(clip.frames-1);
+            int a=Mathf.FloorToInt(f),b=Mathf.Min(a+1,clip.frames-1);
+            int oa=clip.offset+a*stride,ob=clip.offset+b*stride;
+            for(int i=0;i<n;i++)bones[i].localRotation=Quaternion.Slerp(Q(oa+i*4),Q(ob+i*4),f-a);
+            bones[0].localPosition=Vector3.Lerp(V(oa+n*4),V(ob+n*4),f-a);
+        }
         public void Sample(int index,double started,float rate,bool loop,double now)
         {
             if(!Ready||index<0||index>=library.clips.Length)return;

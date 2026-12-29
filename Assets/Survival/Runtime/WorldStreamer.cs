@@ -18,6 +18,13 @@ namespace SurvivalWorld
         const float Grace=8, Tick=.30f;
         public int LoadedCount=>live.Count;
         public bool IsLoaded(Vector2Int cell)=>live.ContainsKey(cell);
+        public bool TryCrowdHeight(Vector3 position,out float height)
+        {
+            height=0;
+            if(!live.TryGetValue(WorldDefinition.Cell(position),out var chunk)||!chunk.terrain)return false;
+            height=chunk.terrain.SampleHeight(position)+chunk.terrain.transform.position.y;
+            return true;
+        }
         public void CollectBuildings(List<RoofVisibility> result)
         {
             foreach(var chunk in live.Values)

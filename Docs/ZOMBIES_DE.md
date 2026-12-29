@@ -59,3 +59,13 @@ Die Dateien in `Assets/Survival/ZombiesLocal/` und `Assets/Survival/Generated/` 
 - Vorräte: orange Kisten in Häusern, Geschäften, am Startpunkt und an Versorgungsstellen in der Wildnis. HUD zeigt die nächste Kiste in 100 m mit Entfernung und Richtung, bis 35 m auch einen Marker. Innerhalb 3 m mit F oder HUD-Knopf sammeln; pro Spieler alle 10 s erneut möglich. Essen und Trinken über HUD verbrauchen.
 
 Die Datenvalidierung läuft ohne Unity; Editor-Import, Kompilierung, Play-Mode, Build und Koop müssen im lokalen Unity 6000.7.1f1 getestet werden.
+
+## Massenzombie-Wellen / Crowd-LOD
+
+- Ein bestätigter Schuss kann alle 55 Sekunden eine zusätzliche Welle aus bis zu drei Gruppen à 32 Zombies auslösen. Gruppen kommen aus offenen Bereichen ca. 53–91 m vom Schussort; Gelände, andere Gruppen und gültige Spawnpositionen können die Zahl reduzieren.
+- Solospiel: bis 120 lebende Wellenmitglieder (einschließlich bereits beförderter Mitglieder), Koop höchstens 180. Die bisherigen regulären Zombies existieren weiterhin. Die Grenze für vollwertige lebende Netzwerk-Agents bleibt 22 solo bzw. 32 im Koop; Wellenmitglieder werden bei Annäherung (23 m) bevorzugt befördert und bei Entfernung (34 m) zurückgestuft.
+- Entfernte Mitglieder sind nur serverseitige Datensätze mit gemeinsamem Gruppenziel, 4-Hz-Bewegung und günstiger lokaler Separation; keine CharacterController, individuellen Physikabfragen, Netzwerk-Prefabs oder 65-Bone-Skelette. Gruppen reagieren auf den Schussort, nicht auf den unsichtbar weggehenden Spieler.
+- Die lokale Darstellung benutzt 13 gemeinsam genutzte, aus den vorhandenen Animationen gebackene Stand-/Geh-/Renn-Posen mit GPU-Instancing und ohne Schatten. Keine neuen Modell- oder Animationsdateien erforderlich. Sichtgrenze weiterhin 80 m; kompakte serverseitige Snapshots werden nur an den betreffenden Client geschickt.
+- Die normalen Nahkampf- und Sichtregeln gelten nach Beförderung. Wenn alle Voll-Agent-Slots belegt sind, warten leichte Mitglieder vor dem Nahbereich. Leichte Mitglieder haben keine individuelle physische Kollision; Schüsse und Messer werden serverseitig gegen vereinfachte Körperformen und echte Wand-Treffer geprüft. Bei einem Fernkill erscheint eine Leiche am Todesort; die vollständige Fallanimation gilt für die beförderten Agents.
+- Crowd-LOD ist noch kein NavMesh: sehr komplexe Hindernisse oder kleine Props werden durch leichte Mitglieder nur grob berücksichtigt. Der erste lokale Test sollte Einzelspieler-Welle, Beschuss, Beförderung, Rückzug, Rückkehr, FPS und anschließend Koop prüfen. Keine FPS-Garantie ohne Unity-Playtest.
+- Unity 6.7-Kompatibilität: Leichen-Mesh-Cache verwendet die Mesh-Referenz statt des dort entfernten GetInstanceID()-Aufrufs.
