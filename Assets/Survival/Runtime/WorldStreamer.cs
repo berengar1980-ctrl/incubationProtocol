@@ -7,7 +7,7 @@ namespace SurvivalWorld
     {
         public static WorldStreamer Instance { get; private set; }
         public WorldDefinition world;
-        sealed class Loaded { public GameObject root; public Terrain terrain; public TerrainData data; public bool ownsData; public float lastWanted; }
+        sealed class Loaded { public GameObject root; public Terrain terrain; public TerrainData data; public bool ownsData; public float lastWanted; public RoofVisibility[] buildings; }
         sealed class Retired { public TerrainData data; public int frame; }
         readonly Dictionary<Vector2Int,Loaded> live=new();
         readonly HashSet<Vector2Int> wanted=new();
@@ -17,6 +17,12 @@ namespace SurvivalWorld
         float nextTick;
         const float Grace=8, Tick=.30f;
         public int LoadedCount=>live.Count;
+        public bool IsLoaded(Vector2Int cell)=>live.ContainsKey(cell);
+        public void CollectBuildings(List<RoofVisibility> result)
+        {
+            foreach(var chunk in live.Values)
+                if(chunk.buildings!=null)foreach(var building in chunk.buildings)if(building)result.Add(building);
+        }
         void Awake(){Instance=this;}
         void OnDestroy()
         {
@@ -67,7 +73,7 @@ namespace SurvivalWorld
             var terrain=obj.GetComponent<Terrain>();terrain.allowAutoConnect=false;terrain.drawInstanced=false;
             if(world.terrainMaterial)terrain.materialTemplate=world.terrainMaterial;
             terrain.heightmapPixelError=12;terrain.basemapDistance=200;
-            world.Populate(key,root.transform);live.Add(key,new Loaded{root=root,terrain=terrain,data=data,ownsData=owns,lastWanted=Time.unscaledTime});
+            world.Populate(key,root.transform);live.Add(key,new Loaded{root=root,terrain=terrain,data=data,ownsData=owns,lastWanted=Time.unscaledTime,buildings=root.GetComponentsInChildren<RoofVisibility>(false)});
         }
         void Unload(Vector2Int key)
         {

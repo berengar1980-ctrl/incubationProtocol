@@ -71,7 +71,7 @@ namespace SurvivalWorld
         public static bool PointerOverHud
         {
             get {
-                var p=MousePosition;return (p.x<290&&Screen.height-p.y<475)||p.y<70;
+                var p=MousePosition;return (p.x<290&&Screen.height-p.y<505)||p.y<70;
             }
         }
         public static bool Fire {

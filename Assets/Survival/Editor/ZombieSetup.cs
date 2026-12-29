@@ -15,6 +15,36 @@ namespace SurvivalWorld.Editor
     {
         public const string Source="Assets/Survival/ZombiesLocal/";
         public const string Output=ProjectSetup.Root+"/Zombies/";
+        const string ResourcePrefab=Output+"Resources/Incubation/Zombie.prefab";
+        static readonly string[] Required={"ZombieMesh.json","ZombieMotion.json","ZombieMotion.bytes","diffuse0.png","diffuse1.png","normal0.png","normal1.png"};
+        static bool HasLocalData()=>Required.All(f=>File.Exists(Source+f));
+        [InitializeOnLoadMethod]
+        static void QueueAutomaticPrefab(){EditorApplication.delayCall+=AutomaticPrefab;}
+        static void AutomaticPrefab()
+        {
+            if(Application.isBatchMode||EditorApplication.isPlayingOrWillChangePlaymode)return;
+            if(EditorApplication.isCompiling||EditorApplication.isUpdating){EditorApplication.delayCall+=AutomaticPrefab;return;}
+            if(!HasLocalData()||AssetDatabase.LoadAssetAtPath<GameObject>(ResourcePrefab))return;
+            try{EnsurePrefab(false);Debug.Log("Zombie-Prefab automatisch für die vorhandene Szene vorbereitet.");}catch(Exception e){Debug.LogError("Zombie-Setup: "+e.Message+" – bitte Survival > Zombies einrichten ausführen.");}
+        }
+        static GameObject EnsurePrefab(bool rebuild)
+        {
+            Directory.CreateDirectory(Output+"Resources/Incubation");AssetDatabase.Refresh();
+            // Move the existing local prefab instead of creating a new GUID/network hash.
+            string oldPath=Output+"Zombie.prefab";
+            if(!AssetDatabase.LoadAssetAtPath<GameObject>(ResourcePrefab)&&AssetDatabase.LoadAssetAtPath<GameObject>(oldPath))
+            {var error=AssetDatabase.MoveAsset(oldPath,ResourcePrefab);if(!string.IsNullOrEmpty(error))throw new IOException(error);}
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(ResourcePrefab);
+            if(prefab&&!rebuild)return prefab;
+            var manifest=AssetDatabase.LoadAssetAtPath<TextAsset>(Source+"ZombieMotion.json");
+            var samples=AssetDatabase.LoadAssetAtPath<TextAsset>(Source+"ZombieMotion.bytes");
+            if(!manifest||!samples)throw new InvalidDataException("Zombie-Daten wurden noch nicht importiert.");
+            var data=JsonUtility.FromJson<ZombieMotion.Library>(manifest.text);
+            var geometry=JsonUtility.FromJson<MeshData>(File.ReadAllText(Source+"ZombieMesh.json"));
+            if(data.bones.Length!=65||data.parents.Length!=data.bones.Length||data.restHeads.Length!=data.bones.Length*3||data.clips.Length!=24||geometry.parts.Length!=2)
+                throw new InvalidDataException("Zombie-Datenpaket unvollständig.");
+            prefab=Build(data,geometry,manifest,samples);AssetDatabase.SaveAssets();return prefab;
+        }
         [Serializable] sealed class MeshData
         {
             public float[] vertices,normals,uv,weights;
@@ -29,21 +59,12 @@ namespace SurvivalWorld.Editor
             if(EditorApplication.isPlayingOrWillChangePlaymode)return;
             if(!File.Exists(ProjectSetup.ScenePath))
                 {EditorUtility.DisplayDialog("Zombies","Zuerst die vorhandene Survival-Szene einrichten.","OK");return;}
-            var required=new[]{"ZombieMesh.json","ZombieMotion.json","ZombieMotion.bytes","diffuse0.png","diffuse1.png","normal0.png","normal1.png"};
-            if(required.Any(f=>!File.Exists(Source+f)))
+            if(!HasLocalData())
                 {EditorUtility.DisplayDialog("Lokale Zombie-Daten fehlen","Zombie_Lokalpaket.zip im Projektordner entpacken. Erwartet: "+Source,"OK");return;}
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
             try
             {
-                Directory.CreateDirectory(Output);AssetDatabase.Refresh();
-                var manifest=AssetDatabase.LoadAssetAtPath<TextAsset>(Source+"ZombieMotion.json");
-                var samples=AssetDatabase.LoadAssetAtPath<TextAsset>(Source+"ZombieMotion.bytes");
-                var data=JsonUtility.FromJson<ZombieMotion.Library>(manifest.text);
-                var geometry=JsonUtility.FromJson<MeshData>(File.ReadAllText(Source+"ZombieMesh.json"));
-                if(data.bones.Length!=65||data.parents.Length!=data.bones.Length||data.restHeads.Length!=data.bones.Length*3||
-                   data.clips.Length!=24||!samples||geometry.parts.Length!=2)
-                    throw new InvalidDataException("Zombie-Datenpaket unvollständig.");
-                var prefab=Build(data,geometry,manifest,samples);
+                var prefab=EnsurePrefab(true);
                 var scene=EditorSceneManager.OpenScene(ProjectSetup.ScenePath);
                 var net=UnityEngine.Object.FindFirstObjectByType<NetworkManager>();
                 if(!net)throw new InvalidOperationException("Network Manager fehlt in Survival-Szene.");
@@ -108,7 +129,7 @@ namespace SurvivalWorld.Editor
                 skin.localBounds=new Bounds(Vector3.up*.8f,new Vector3(4,4,4));skin.updateWhenOffscreen=false;
                 var motion=root.AddComponent<ZombieMotion>();motion.manifest=manifest;motion.samples=samples;motion.bones=bones;
                 root.AddComponent<ZombieAgent>().motion=motion;
-                var prefab=PrefabUtility.SaveAsPrefabAsset(root,Output+"Zombie.prefab");
+                var prefab=PrefabUtility.SaveAsPrefabAsset(root,ResourcePrefab);
                 if(!prefab)throw new InvalidOperationException("Zombie-Prefab konnte nicht gespeichert werden.");
                 return prefab;
             }

@@ -116,10 +116,13 @@ namespace SurvivalWorld
             }
             var obj=n.LocalClient?.PlayerObject;
             if(obj&&obj.TryGetComponent<PlayerSurvival>(out var deadPlayer)&&deadPlayer.IsDead){GameOver(deadPlayer);return;}
-            GUILayout.BeginArea(new Rect(12,12,270,420),panel);
+            GUILayout.BeginArea(new Rect(12,12,270,475),panel);
             GUILayout.Label(n.IsHost?"incubation / HOST":"incubation / CLIENT",heading);
             float hour=session.Hours.Value;
             GUILayout.Label($"Tagzeit  {(int)hour:00}:{(int)((hour%1)*60):00}  ·  Chunks {WorldStreamer.Instance.LoadedCount}",body);
+            var zombies=ZombieDirector.Instance;
+            GUILayout.Label(zombies?$"Zombies im Umkreis: {zombies.LocalCount} ({zombies.ViewRadius:0} m)": "Zombie-System nicht eingerichtet",body);
+            if(zombies&&(n.IsServer||zombies.Status.Contains("fehlt")||zombies.Status.Contains("spät")||zombies.Status.Contains("unvollständig")))GUILayout.Label(zombies.Status,body);
             if(obj && obj.TryGetComponent<PlayerSurvival>(out var p))
             {
                 Bar("Gesundheit",p.Health.Value,new Color(.43f,.64f,.40f));
