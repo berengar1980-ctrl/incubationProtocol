@@ -30,7 +30,7 @@ namespace SurvivalWorld
         Vector3 steeringInput,cachedSteering;
         readonly RaycastHit[] sightHits=new RaycastHit[16],obstacleHits=new RaycastHit[24];
         static readonly float[] avoidAngles={45f,80f,115f,-45f,-80f,-115f,180f};
-        static readonly Dictionary<(int,int),Mesh> corpseMeshes=new();
+        static readonly Dictionary<(Mesh,int),Mesh> corpseMeshes=new();
         public static void ClearCorpseMeshes()
         {
             foreach(var mesh in corpseMeshes.Values)if(mesh)Destroy(mesh);
@@ -128,7 +128,7 @@ namespace SurvivalWorld
             // Retain the network object and death location; stop skinning the body.
             try
             {
-                var key=(skin.sharedMesh.GetInstanceID(),Pose.Value);
+                var key=(skin.sharedMesh,Pose.Value);
                 if(!corpseMeshes.TryGetValue(key,out var baked)||!baked)
                 {
                     baked=new Mesh{name="Zombie corpse "+Pose.Value};

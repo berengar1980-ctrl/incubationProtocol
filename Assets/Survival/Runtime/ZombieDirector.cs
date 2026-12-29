@@ -24,7 +24,12 @@ namespace SurvivalWorld
         const int GunshotPerPlayer=22;
         const float Grid=22f,Tick=.60f,ActivationBuffer=6f,RetireBuffer=15f,GunshotActivationSeconds=16f;
         const int SpawnBudget=3,MaxGunshotEvents=4;
+        [Header("Lightweight zombie waves")]
+        [Range(32,144)] public int hordePerPlayer=120;
+        const int HordeGlobalMaximum=180;
+        ZombieHorde horde;
         public float GunshotRadius=>gunshotRadius;
+        public int CrowdCount=>horde?.Count??0;
         public float ViewRadius=>viewRadius;
         public string Status {get;private set;}="Initialisierung";
         public int LocalCount {get;private set;}
@@ -37,7 +42,7 @@ namespace SurvivalWorld
             public Quaternion corpseRotation;
             public float health=65;
             public bool runner,dead;
-            public int deathClip=-1,heardShot;
+            public int deathClip=-1,heardShot,hordeId;
             public ZombieAgent agent;
         }
         sealed class Gunshot {public Vector3 origin;public int sequence;public float expiry,reportedAt;}
@@ -58,6 +63,7 @@ namespace SurvivalWorld
             if(gunshots.Count>=MaxGunshotEvents)gunshots.RemoveAt(0);
             var shot=new Gunshot{origin=origin,sequence=++shotSequence,reportedAt=Time.time,expiry=Time.time+GunshotActivationSeconds};
             gunshots.Add(shot);
+            horde?.OnShot(origin,shot.sequence,Mathf.Min(HordeGlobalMaximum,Mathf.Max(1,players.Count)*Mathf.Clamp(hordePerPlayer,32,144)));
             foreach(var record in active)
                 if(record.agent&&!record.agent.Dead&&Distance(record.agent.transform.position,origin)<=gunshotRadius)
                     Notify(record,shot);
@@ -87,7 +93,7 @@ namespace SurvivalWorld
 
         void Awake()
         {
-            Instance=this;
+            Instance=this;horde=new ZombieHorde(this);
             // Existing local scenes serialize the previous 250 m / 192-agent values.
             // Clamp those too, not just the defaults for newly created directors.
             gunshotRadius=Mathf.Clamp(gunshotRadius,25,100);
@@ -95,7 +101,7 @@ namespace SurvivalWorld
             populationMaximum=Mathf.Clamp(populationMaximum,1,28);
             gunshotPopulationMaximum=Mathf.Clamp(gunshotPopulationMaximum,1,32);
         }
-        void OnDestroy(){if(Instance==this){ZombieAgent.ClearCorpseMeshes();Instance=null;}}
+        void OnDestroy(){horde?.Dispose();if(Instance==this){ZombieAgent.ClearCorpseMeshes();Instance=null;}}
         // Called before networking starts, including when an older local scene has no director.
         public static ZombieDirector Ensure(NetworkManager net)
         {
@@ -226,16 +232,18 @@ namespace SurvivalWorld
             if(!registered||!manager)return;
             if(!manager.IsListening)
             {
-                if(wasListening){records.Clear();active.Clear();corpses.Clear();gunshots.Clear();shotSequence=0;retryAfter.Clear();ZombieAgent.ClearCorpseMeshes();wasListening=false;LocalCount=0;Status="Bereit";}
+                if(wasListening){records.Clear();active.Clear();corpses.Clear();gunshots.Clear();shotSequence=0;retryAfter.Clear();horde?.Reset();ZombieAgent.ClearCorpseMeshes();wasListening=false;LocalCount=0;Status="Bereit";}
                 return;
             }
             wasListening=true;
+            if(manager.IsServer&&horde!=null&&horde.Step())PublishHorde();
             if(Time.unscaledTime<nextTick)return;nextTick=Time.unscaledTime+Tick;
             var local=manager.LocalClient?.PlayerObject;
             LocalCount=0;
             if(local)
                 foreach(var agent in FindObjectsByType<ZombieAgent>(FindObjectsSortMode.None))
                     if(agent.IsSpawned&&!agent.Dead&&Distance(local.transform.position,agent.transform.position)<=viewRadius)LocalCount++;
+            if(local&&horde!=null)LocalCount+=horde.CountVisible(local.transform.position);
             if(!manager.IsServer){Status="Verbunden";return;}
             var stream=WorldStreamer.Instance;
             if(!stream||!stream.world){Status="Welt wird geladen";return;}
@@ -251,26 +259,33 @@ namespace SurvivalWorld
             {
                 var record=active[i];var agent=record.agent;
                 if(!agent||!agent.IsSpawned)
-                {record.agent=null;active.RemoveAt(i);continue;}
+                {
+                    if(record.hordeId>0&&!record.dead)horde?.Demote(record.hordeId,record.anchor,0,record.health);
+                    record.agent=null;active.RemoveAt(i);continue;
+                }
                 if(agent.Dead&&!record.dead)
                 {
                     record.dead=true;record.health=0;
                     record.corpsePosition=agent.transform.position;record.corpseRotation=agent.transform.rotation;
                     record.deathClip=agent.Pose.Value;
                     if(!agent.Lost)corpses.Add(record);
+                    if(record.hordeId>0)horde?.MarkDead(record.hordeId);
                 }
                 float distance=Nearest(agent.transform.position);
                 bool distant=distance>viewRadius+RetireBuffer;
                 bool keepInvestigator=!agent.Dead&&agent.InvestigatingGunshot&&distance<=gunshotRadius+RetireBuffer+30f;
-                if(agent.Lost||!stream.IsLoaded(WorldDefinition.Cell(agent.transform.position))||(distant&&!keepInvestigator))
+                bool demote=record.hordeId>0&&!agent.Dead&&distance>34f;
+                if(agent.Lost||demote||!stream.IsLoaded(WorldDefinition.Cell(agent.transform.position))||(distant&&!keepInvestigator))
                 {
                     record.health=agent.Health.Value;record.runner=agent.Runner.Value;
+                    Vector3 lastPosition=agent.transform.position;float lastYaw=agent.transform.eulerAngles.y;
                     var obj=agent.NetworkObject;
                     if(obj&&obj.IsSpawned)
                     {
                         try{obj.Despawn(true);}catch(System.Exception e){ReportNetworkError("Despawn",e);}
                         if(obj&&obj.IsSpawned)continue;
                     }
+                    if(record.hordeId>0&&!record.dead)horde?.Demote(record.hordeId,lastPosition,lastYaw,record.health);
                     record.agent=null;active.RemoveAt(i);continue;
                 }
                 if(!agent.Dead){living++;Notify(record,LatestShot(agent.transform.position));}
@@ -293,12 +308,27 @@ namespace SurvivalWorld
 
             int normalCap=Mathf.Min(populationMaximum,players.Count*populationPerPlayer);
             int attractionCap=Mathf.Max(normalCap,Mathf.Min(gunshotPopulationMaximum,players.Count*GunshotPerPlayer));
+            if(CrowdCount>0)
+            {
+                // Prioritise approaching wave members over spawning additional individual wanderers.
+                normalCap=Mathf.Min(normalCap,players.Count*10);
+                while(living<attractionCap&&spawnAttempts<SpawnBudget)
+                {
+                    var member=horde.PromotionCandidate();if(member==null)break;
+                    spawnAttempts++;
+                    var record=new Record{anchor=member.position,health=member.health,runner=member.runner,hordeId=member.id};
+                    if(!SpawnRecord(record,member.position,Quaternion.Euler(0,member.yaw,0)))break;
+                    horde.MarkPromoted(member);
+                    record.agent.HearGunshot(member.group.goal,member.group.shot);
+                    record.heardShot=member.group.shot;living++;
+                }
+            }
             houses.Clear();stream.CollectBuildings(houses);
             blocked=0;
             // Do not repeatedly rebuild the candidate grid or sync all physics transforms when full.
             if(living>=attractionCap||(living>=normalCap&&gunshots.Count==0))
             {
-                Status=$"Aktiv {living}/{(gunshots.Count>0||living>normalCap?attractionCap:normalCap)} · Schall {gunshotRadius:0} m · Leichen {corpses.Count}";
+                Status=$"Aktiv {living}/{(gunshots.Count>0||living>normalCap?attractionCap:normalCap)} · Horde {CrowdCount} · Leichen {corpses.Count}";
                 return;
             }
             BuildCandidates(stream);Physics.SyncTransforms();
@@ -338,7 +368,7 @@ namespace SurvivalWorld
                 }
                 retryAfter.Remove(candidate.key);Notify(record,shot);living++;
             }
-            Status=$"Aktiv {living}/{(gunshots.Count>0||living>normalCap?attractionCap:normalCap)} · Schall {gunshotRadius:0} m · Leichen {corpses.Count} · blockiert {blocked}";
+            Status=$"Aktiv {living}/{(gunshots.Count>0||living>normalCap?attractionCap:normalCap)} · Horde {CrowdCount} · Leichen {corpses.Count} · blockiert {blocked}";
         }
         bool SpawnRecord(Record record,Vector3 position,Quaternion rotation)
         {
@@ -354,7 +384,7 @@ namespace SurvivalWorld
                 networkObject.CheckObjectVisibility=id=>instance&&PlayerInRange(id,instance.transform.position);
                 networkObject.Spawn(true);
                 if(!networkObject||!networkObject.IsSpawned){if(instance)Destroy(instance);return false;}
-                record.agent=agent;active.Add(record);return true;
+                record.agent=agent;if(record.dead&&record.deathClip<0)record.deathClip=agent.Pose.Value;active.Add(record);return true;
             }
             catch(System.Exception e)
             {
@@ -373,6 +403,49 @@ namespace SurvivalWorld
                 if(instance&&(!networkObject||!networkObject.IsSpawned))Destroy(instance);
                 ReportNetworkError("Spawn",e);return false;
             }
+        }
+        // Lightweight crowd API. Only the authoritative host creates and damages members.
+        public bool TryCrowdGround(Vector3 p,out Vector3 ground)
+        {
+            ground=default;var stream=WorldStreamer.Instance;
+            if(!stream||!stream.world)return false;
+            p=WorldDefinition.Clamp(p);var cell=WorldDefinition.Cell(p);
+            if(stream.world.HasLake(cell)&&Distance(p,WorldDefinition.Origin(cell)+new Vector3(250,0,250))<115f)return false;
+            if(InsideAnyBuilding(p)||!stream.TryCrowdHeight(p,out float height))return false;
+            ground=new Vector3(p.x,height+.06f,p.z);return true;
+        }
+        public bool CanPromoteCrowd(Vector3 p)=>!Occupied(p);
+        public bool TryHitCrowd(Vector3 start,Vector3 direction,float limit,float damage,out float distance)
+        {
+            distance=limit;return manager&&manager.IsServer&&horde!=null&&horde.TryHit(start,direction,limit,damage,out distance);
+        }
+        public void AddCrowdCorpse(Vector3 position,Quaternion rotation,bool runner)
+        {
+            corpses.Add(new Record{anchor=position,corpsePosition=position,corpseRotation=rotation,health=0,dead=true,runner=runner});
+        }
+        public void ReceiveHorde(int[] ids,Vector3[] positions,float[] yaw,byte[] gait)=>horde?.Receive(ids,positions,yaw,gait);
+        void PublishHorde()
+        {
+            var session=GameSession.Instance;
+            if(!session||!session.IsSpawned||horde==null)return;
+            foreach(var client in manager.ConnectedClientsList)
+            {
+                if(!client.PlayerObject)continue;
+                horde.Snapshot(client.PlayerObject.transform.position,out var ids,out var positions,out var yaw,out var gait);
+                if(client.ClientId==NetworkManager.ServerClientId)
+                    ReceiveHorde(ids,positions,yaw,gait);
+                else
+                {
+                    try{session.SendHordeSnapshot(client.ClientId,ids,positions,yaw,gait);}
+                    catch(System.Exception e){ReportNetworkError("Horde snapshot",e);}
+                }
+            }
+        }
+        void LateUpdate()
+        {
+            if(!registered||!manager||!manager.IsListening||!manager.IsClient||horde==null)return;
+            var local=manager.LocalClient?.PlayerObject;
+            if(local)horde.Draw(local.transform.position);
         }
         static int Seed(int world,int a,int b,int c)
             =>unchecked(world*397^a*73856093^b*19349663^c*83492791);

@@ -99,6 +99,17 @@ namespace SurvivalWorld
                 profiles.Remove(id); WriteSave(); }
             if(id==manager.LocalClientId) Status=string.IsNullOrEmpty(manager.DisconnectReason)?"Verbindung beendet":manager.DisconnectReason;
         }
+        // Compact authoritative snapshots, targeted only to the client whose 80 m bubble contains members.
+        public void SendHordeSnapshot(ulong clientId,int[] ids,Vector3[] positions,float[] yaw,byte[] gait)
+        {
+            if(!IsSpawned||!IsServer)return;
+            HordeSnapshotRpc(ids,positions,yaw,gait,RpcTarget.Single(clientId,RpcTargetUse.Temp));
+        }
+        [Rpc(SendTo.SpecifiedInParams,InvokePermission=RpcInvokePermission.Server)]
+        void HordeSnapshotRpc(int[] ids,Vector3[] positions,float[] yaw,byte[] gait,RpcParams rpcParams=default)
+        {
+            if(IsClient&&ZombieDirector.Instance)ZombieDirector.Instance.ReceiveHorde(ids,positions,yaw,gait);
+        }
         public override void OnNetworkSpawn()
         {
             if(IsServer && save!=null){clock=save.hours;Hours.Value=clock;}

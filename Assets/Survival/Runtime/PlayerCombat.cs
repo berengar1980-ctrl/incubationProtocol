@@ -132,7 +132,11 @@ namespace SurvivalWorld
                 attack=attack==2?2:1;nextServerShot=Time.time+BakedMotion.Duration(attack==2?"knife.attack2":"knife.attack",.8f);
                 if(Equipped.Value==1)
                 {
-                    if(FirstExternalHit(transform.position+Vector3.up*1.1f,Quaternion.Euler(0,aimYaw,0)*Vector3.forward,1.8f,out var hit))
+                    var start=transform.position+Vector3.up*1.1f;var direction=Quaternion.Euler(0,aimYaw,0)*Vector3.forward;
+                    bool worldHit=FirstExternalHit(start,direction,1.8f,out var hit);
+                    float limit=worldHit?hit.distance:1.8f;
+                    bool crowdHit=ZombieDirector.Instance&&ZombieDirector.Instance.TryHitCrowd(start,direction,limit,30f,out _);
+                    if(!crowdHit&&worldHit)
                     {
                         if(hit.collider.GetComponentInParent<PracticeTarget>())TargetHits.Value++;
                         if(hit.collider.GetComponentInParent<ZombieAgent>() is ZombieAgent zombie)zombie.TakeDamage(30f);
@@ -160,11 +164,15 @@ namespace SurvivalWorld
             if(toMuzzle.sqrMagnitude>.0001f&&FirstExternalHit(body,toMuzzle.normalized,toMuzzle.magnitude,out _))return;
             nextServerShot=Time.time+Mathf.Max(IsPistol? .24f:.14f,BakedMotion.Duration(IsPistol?"pistol.fire":"rifle.fire",.15f));
             if(!UnlimitedAmmo){if(IsPistol)SidearmRounds.Value--;else PrimaryRounds.Value--;}
-            if(FirstExternalHit(start,direction,70,out var hit))
-                {
-                    end=hit.point;impact=true;impactNormal=hit.normal;target=hit.collider.GetComponentInParent<PracticeTarget>()!=null;
-                    if(hit.collider.GetComponentInParent<ZombieAgent>() is ZombieAgent zombie){flesh=true;zombie.TakeDamage(IsPistol?24f:20f);}
-                }
+            bool worldHit=FirstExternalHit(start,direction,70,out var hit);
+            float limit=worldHit?hit.distance:70;
+            if(ZombieDirector.Instance&&ZombieDirector.Instance.TryHitCrowd(start,direction,limit,IsPistol?24f:20f,out float crowdHit))
+            {end=start+direction*crowdHit;impact=true;flesh=true;}
+            else if(worldHit)
+            {
+                end=hit.point;impact=true;impactNormal=hit.normal;target=hit.collider.GetComponentInParent<PracticeTarget>()!=null;
+                if(hit.collider.GetComponentInParent<ZombieAgent>() is ZombieAgent zombie){flesh=true;zombie.TakeDamage(IsPistol?24f:20f);}
+            }
             if(target)TargetHits.Value++;
             // Only an accepted server shot creates noise; a rejected request or knife swing does not.
             if(ZombieDirector.Instance)ZombieDirector.Instance.ReportGunshot(start);
