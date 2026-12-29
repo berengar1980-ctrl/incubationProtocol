@@ -58,7 +58,7 @@ namespace SurvivalWorld
             if(!zombiePrefab)zombiePrefab=Resources.Load<GameObject>(ResourcePath);
             if(!manager||!zombiePrefab)
             {
-                Status="Lokale Zombie-Daten fehlen – Survival > Zombies einrichten";
+                Status="Zombie-Prefab fehlt. Play stoppen → Survival > Zombies einrichten → Zombie_Lokalpaket.zip wählen.";
                 Debug.LogWarning("ZombieDirector: "+Status,this);return;
             }
             if(manager.IsListening){Status="Zombie-Registrierung zu spät – Spiel neu starten";Debug.LogError(Status,this);return;}

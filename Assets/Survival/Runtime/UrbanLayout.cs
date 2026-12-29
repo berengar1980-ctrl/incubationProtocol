@@ -25,6 +25,14 @@ namespace SurvivalWorld
         {
             if(!IsUrbanChunk(c))return;
             void P(GameObject prefab,float x,float z,float yaw=0,float scale=1,float lift=0)=>w.Place(prefab,x,z,yaw,parent,scale,lift);
+            void B(GameObject prefab,float x,float z,float yaw,int food,int water)
+            {
+                var building=w.Place(prefab,x,z,yaw,parent);
+                if(!building||!building.TryGetComponent<RoofVisibility>(out var roof))return;
+                // Front-left interior, beside rather than across the doorway, clear of standard furniture.
+                var point=building.transform.TransformPoint(new Vector3(-1.65f,0,-roof.footprint.y*.5f+.95f));
+                w.PlaceSupply(point.x,point.z,parent,food,water,0,.65f,.08f);
+            }
             GameObject Pick(GameObject[] arr,int i,GameObject fallback)=>arr!=null&&arr.Length>0?arr[i%arr.Length]:fallback;
             // Roads, paved sidewalks and parking. Each road prefab is 12m x 30m.
             for(int z=60;z<=240;z+=30)if(z!=150)P(w.roadStraight,150,z);
@@ -33,17 +41,17 @@ namespace SurvivalWorld
             for(int z=90;z<=210;z+=30){if(z!=150){P(w.roadStraight,96,z);P(w.roadStraight,204,z);}}
             for(int x=96;x<=204;x+=108)P(w.roadIntersection,x,150);
             // Residential neighbourhood: different floorplans with open front doors.
-            for(int i=0;i<4;i++){float z=81+i*16;P(Pick(w.residentialBuildings,i,w.house),116,z,90);P(Pick(w.residentialBuildings,i+1,w.house),78,z,270);}
-            for(int i=0;i<4;i++){float z=181+i*16;P(Pick(w.residentialBuildings,i+2,w.house),116,z,90);P(Pick(w.residentialBuildings,i,w.house),78,z,270);}
+            for(int i=0;i<4;i++){float z=81+i*16;B(Pick(w.residentialBuildings,i,w.house),116,z,90,1+i%2,2+i%2);B(Pick(w.residentialBuildings,i+1,w.house),78,z,270,2,2);}
+            for(int i=0;i<4;i++){float z=181+i*16;B(Pick(w.residentialBuildings,i+2,w.house),116,z,90,2,2+i%2);B(Pick(w.residentialBuildings,i,w.house),78,z,270,1+i%2,3);}
             // Central shops / health post and residential east side.
-            P(Pick(w.commercialBuildings,0,w.house),178,119,180);P(Pick(w.commercialBuildings,1,w.house),178,181,0);
-            P(Pick(w.commercialBuildings,2,w.house),230,130,270);P(Pick(w.commercialBuildings,0,w.house),230,169,270);
-            P(Pick(w.industrialBuildings,0,w.shed),235,211,270);
-            P(Pick(w.industrialBuildings,1,w.shed),235,86,270);
+            B(Pick(w.commercialBuildings,0,w.house),178,119,180,4,6);B(Pick(w.commercialBuildings,1,w.house),178,181,0,2,6);
+            B(Pick(w.commercialBuildings,2,w.house),230,130,270,4,4);B(Pick(w.commercialBuildings,0,w.house),230,169,270,4,6);
+            B(Pick(w.industrialBuildings,0,w.shed),235,211,270,1,3);
+            B(Pick(w.industrialBuildings,1,w.shed),235,86,270,1,3);
             // Safehouse and spawn court on foot, away from chunk edges.
-            P(Pick(w.residentialBuildings,0,w.house),126,192,270);
+            B(Pick(w.residentialBuildings,0,w.house),126,192,270,3,4);
             P(w.shed,126,207,270);
-            P(w.supply,132,192);P(w.supply,129,205);P(w.supply,178,126);P(w.supply,178,174);P(w.supply,225,211);
+            w.PlaceSupply(134.5f,197.5f,parent,3,4,1);w.PlaceSupply(132,192,parent,2,3,1);w.PlaceSupply(129,205,parent,2,3,1);w.PlaceSupply(178,126,parent,3,4,1);w.PlaceSupply(178,174,parent,2,4,1);w.PlaceSupply(225,211,parent,1,3,2);
             P(w.pavedLot,173,78);P(w.pavedLot,173,220);
             if(w.vehicles.Length>0){
                 for(int i=0;i<4;i++){P(w.vehicles[i%w.vehicles.Length],166+i*4.5f,78,180);P(w.vehicles[(i+2)%w.vehicles.Length],166+i*4.5f,220);}

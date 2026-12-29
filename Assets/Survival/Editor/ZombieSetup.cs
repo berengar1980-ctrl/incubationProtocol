@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -19,7 +20,11 @@ namespace SurvivalWorld.Editor
         static readonly string[] Required={"ZombieMesh.json","ZombieMotion.json","ZombieMotion.bytes","diffuse0.png","diffuse1.png","normal0.png","normal1.png"};
         static bool HasLocalData()=>Required.All(f=>File.Exists(Source+f));
         [InitializeOnLoadMethod]
-        static void QueueAutomaticPrefab(){EditorApplication.delayCall+=AutomaticPrefab;}
+        internal static void QueueAutomaticPrefab()
+        {
+            EditorApplication.delayCall-=AutomaticPrefab;
+            EditorApplication.delayCall+=AutomaticPrefab;
+        }
         static void AutomaticPrefab()
         {
             if(Application.isBatchMode||EditorApplication.isPlayingOrWillChangePlaymode)return;
@@ -59,8 +64,7 @@ namespace SurvivalWorld.Editor
             if(EditorApplication.isPlayingOrWillChangePlaymode)return;
             if(!File.Exists(ProjectSetup.ScenePath))
                 {EditorUtility.DisplayDialog("Zombies","Zuerst die vorhandene Survival-Szene einrichten.","OK");return;}
-            if(!HasLocalData())
-                {EditorUtility.DisplayDialog("Lokale Zombie-Daten fehlen","Zombie_Lokalpaket.zip im Projektordner entpacken. Erwartet: "+Source,"OK");return;}
+            if(!HasLocalData()&&!ImportLocalPackage())return;
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
             try
             {
@@ -76,6 +80,38 @@ namespace SurvivalWorld.Editor
                 Debug.Log("Zombies eingerichtet: 24 lokale Clips, eigener NPC-Treiber. Spieler-Prefab unverändert.");
             }
             catch(Exception e){Debug.LogException(e);EditorUtility.DisplayDialog("Zombie-Setup fehlgeschlagen",e.Message,"OK");}
+        }
+        static bool ImportLocalPackage()
+        {
+            string missing=string.Join(", ",Required.Where(f=>!File.Exists(Source+f)));
+            if(!EditorUtility.DisplayDialog("Lokale Zombie-Daten fehlen",
+                "Fehlende Dateien: "+missing+"\n\nWähle Zombie_Lokalpaket.zip. Nur die sieben Zombie-Dateien werden nach "+Source+" kopiert. Spieler-Assets bleiben unverändert.",
+                "ZIP auswählen","Abbrechen"))return false;
+            string path=EditorUtility.OpenFilePanel("Zombie_Lokalpaket.zip auswählen","","zip");
+            if(string.IsNullOrEmpty(path))return false;
+            try
+            {
+                using(var file=File.OpenRead(path))
+                using(var zip=new ZipArchive(file,ZipArchiveMode.Read))
+                {
+                    // Never extract arbitrary paths from the archive; only the known local zombie assets.
+                    var entries=Required.Select(f=>zip.GetEntry(Source+f)).ToArray();
+                    if(entries.Any(e=>e==null||e.Length==0))throw new InvalidDataException("Das ZIP ist nicht das vollständige Zombie_Lokalpaket.zip.");
+                    Directory.CreateDirectory(Source);
+                    for(int i=0;i<Required.Length;i++)
+                    {
+                        using(var source=entries[i].Open())
+                        using(var destination=File.Create(Source+Required[i]))source.CopyTo(destination);
+                    }
+                }
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                return HasLocalData();
+            }
+            catch(Exception e)
+            {
+                Debug.LogException(e);
+                EditorUtility.DisplayDialog("Zombie-Import fehlgeschlagen",e.Message,"OK");return false;
+            }
         }
         static Material MaterialFor(int index)
         {
@@ -136,4 +172,15 @@ namespace SurvivalWorld.Editor
             finally{UnityEngine.Object.DestroyImmediate(root);}
         }
     }
+    // Copying local data into an already open project also triggers generation, without a script reload.
+    internal sealed class ZombieLocalImportWatcher : AssetPostprocessor
+    {
+        static void OnPostprocessAllAssets(string[] imported,string[] deleted,string[] moved,string[] movedFrom)
+        {
+            if(imported.Any(p=>p.StartsWith(ZombieSetup.Source,StringComparison.Ordinal))||
+                moved.Any(p=>p.StartsWith(ZombieSetup.Source,StringComparison.Ordinal)))
+                ZombieSetup.QueueAutomaticPrefab();
+        }
+    }
+
 }

@@ -3,7 +3,7 @@
 ## Installation, ohne den Spieler zu verändern
 
 1. Den Branch bzw. nach dem Merge die neue Main-Version **im existierenden Unity-Projekt** aktualisieren. Nicht die bestehenden Spieler-Assets oder generierten Player-Prefabs löschen.
-2. Das separat privat bereitgestellte **Zombie_Lokalpaket.zip** im Projekt-Hauptordner entpacken (dort, wo bereits `Assets`, `Packages` und `ProjectSettings` liegen). Das ZIP enthält bereits den vollständigen relativen Pfad.
+2. **Einfachster Weg:** Play-Modus stoppen, `Survival > Zombies einrichten (lokale Daten)` klicken und im Dialog das separat privat bereitgestellte **Zombie_Lokalpaket.zip** auswählen. Alternativ das ZIP im Projekt-Hauptordner entpacken (dort, wo bereits `Assets`, `Packages` und `ProjectSettings` liegen). Das ZIP enthält bereits den vollständigen relativen Pfad. Unity Hub muss nicht neu gestartet werden.
 3. Es müssen diese Dateien existieren:
 
        Assets/Survival/ZombiesLocal/ZombieMesh.json
@@ -42,5 +42,11 @@ Die Dateien in `Assets/Survival/ZombiesLocal/` und `Assets/Survival/Generated/` 
 5. Mit Messer und Schusswaffen treffen, bis Zombie despawnt. Übungsziel und Waffenpositionierung unverändert prüfen.
 6. Host + Client aus demselben Setup. Prüfen, ob beide dieselben Zombies und Bewegungen sehen, und Health nur durch den Host verändert wird. Client neu verbinden.
 7. Beim Start mit lokalen Daten auf die HUD-Zahlen achten, Häuser im Wohnviertel betreten. Nach 80 m müssen Zombies aus der eigenen Anzeige/Netzwerkinteresse verschwinden; bei entfernten Koop-Spielern bleiben deren Zombies serverseitig aktiv. Keine Zombies auf Dächern oder im See. Töten, Bereich verlassen, zurückkehren: getötete Slots bleiben leer. Bei komplexen Gebäuden Grenzen der lokalen Ausweichsteuerung prüfen.
+
+## Weitere Testfunktionen
+
+- Host: Tag-/Nacht-Knopf schaltet die gemeinsame Weltzeit unmittelbar zwischen 12:00 und 00:00 um; der normale Zeitverlauf läuft weiter.
+- Sprint: unverändert 5 m/s, Clip-Takt wie vor der Geschwindigkeitserhöhung (bei Pistolen ursprüngliche Referenzkorrektur). Dadurch kann etwas Fußgleiten auftreten.
+- Vorräte: orange Kisten in Häusern, Geschäften, am Startpunkt und an Versorgungsstellen in der Wildnis. HUD zeigt die nächste Kiste in 100 m mit Entfernung und Richtung, bis 35 m auch einen Marker. Innerhalb 3 m mit F oder HUD-Knopf sammeln; pro Spieler alle 10 s erneut möglich. Essen und Trinken über HUD verbrauchen.
 
 Die Datenvalidierung läuft ohne Unity; Editor-Import, Kompilierung, Play-Mode, Build und Koop müssen im lokalen Unity 6000.7.1f1 getestet werden.
