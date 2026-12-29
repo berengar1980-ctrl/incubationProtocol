@@ -10,7 +10,15 @@ namespace SurvivalWorld
         public NetworkVariable<float> Hunger=new(100), Thirst=new(100), Health=new(100);
         public NetworkVariable<int> Food=new(2), Water=new(2), Scrap=new(0);
         public Animator visualAnimator;
-        public NetworkVariable<float> AimYaw=new(0);
+        public NetworkVariable<float> AimYaw=new(0), AimRange=new(20);
+        public const float MinAimRange=1.5f, MaxAimRange=500f, MaxAimTwist=60f, MaxAimPitch=25f;
+        public static float AimHeight(bool crouched)=>crouched?.85f:1.35f;
+        Vector2 localAim=new(0,20);
+        uint aimSequence, serverAimSequence;
+        bool receivedAim;
+        public Vector2 LocalAim=>localAim;
+        public uint AimSequence=>aimSequence;
+        public Vector2 PoseAim=>IsOwner&&!IsServer?localAim:new Vector2(AimYaw.Value,AimRange.Value);
         public NetworkVariable<bool> Crouched=new(false), Running=new(false), Airborne=new(false);
         public NetworkVariable<Vector3> MoveVector=new(Vector3.zero);
         public NetworkVariable<int> JumpClip=new(-1), HitIndex=new(0);
@@ -24,7 +32,8 @@ namespace SurvivalWorld
         Vector3 jumpMove;float jumpSpeed,jumpYaw;
         float nextGesture;
 
-        public float walkSpeed=1.65f, runSpeed=3f;
+        public const float WalkSpeed=2.2f, RunSpeed=5f, CrouchSpeed=1.4f, AimWalkSpeed=1.6f;
+        public static float MovementSpeed(bool crouch,bool run,bool aim)=>crouch?CrouchSpeed:aim?AimWalkSpeed:run?RunSpeed:WalkSpeed;
         CharacterController controller;
         Vector3 input, lastVisualPos;
         float heading, lastInput, vertical, sendAt, supplyAt, actionAt, saveAt;
@@ -34,6 +43,7 @@ namespace SurvivalWorld
         public override void OnNetworkSpawn()
         {
             lastVisualPos=transform.position;
+            localAim=new Vector2(transform.eulerAngles.y,20);aimSequence=serverAimSequence=0;receivedAim=false;
             Appearance.OnValueChanged+=StyleChanged;
             if(appearance)appearance.Apply(Appearance.Value);
             if(IsServer)
@@ -68,11 +78,12 @@ namespace SurvivalWorld
             {
                 var cam=TacticalCamera.Instance;
                 if(ControlInput.Crouch&&!Airborne.Value)localCrouch=!localCrouch;
+                if(cam&&!ControlInput.PointerOverHud){localAim=cam.Aim(transform.position,localCrouch,localAim);aimSequence++;}
                 if(cam && Time.unscaledTime>=sendAt)
                 {
                     sendAt=Time.unscaledTime+.05f;
                     var m=cam.Movement(ControlInput.Move);
-                    InputRpc(m.x,m.z,cam.Aim(transform.position,transform.eulerAngles.y),ControlInput.Sprint,localCrouch);
+                    InputRpc(m.x,m.z,localAim.x,localAim.y,aimSequence,ControlInput.Sprint,localCrouch);
                 }
                 if(ControlInput.Interact) InteractRpc();
                 if(ControlInput.Jump)JumpRpc();
@@ -107,11 +118,21 @@ namespace SurvivalWorld
         }
         static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
         [Rpc(SendTo.Server,InvokePermission=RpcInvokePermission.Owner,Delivery=RpcDelivery.Unreliable)]
-        void InputRpc(float x,float z,float yaw,bool running,bool crouch)
+        void InputRpc(float x,float z,float yaw,float range,uint sequence,bool running,bool crouch)
         {
-            if(!Finite(x)||!Finite(z)||!Finite(yaw)) return;
-            input=Vector3.ClampMagnitude(new Vector3(x,0,z),1); heading=Mathf.Repeat(yaw,360);
-            sprint=running;if(!Airborne.Value)Crouched.Value=crouch;AimYaw.Value=heading; lastInput=Time.unscaledTime;
+            if(!Finite(x)||!Finite(z)||!Finite(yaw)||!Finite(range)) return;
+            input=Vector3.ClampMagnitude(new Vector3(x,0,z),1); ApplyAim(yaw,range,sequence);
+            sprint=running;if(!Airborne.Value)Crouched.Value=crouch;lastInput=Time.unscaledTime;
+        }
+        // The reliable fire request and periodic unreliable input share the same aim sequence.
+        // Late packets cannot overwrite the direction of a newer shot.
+        internal bool ApplyAim(float yaw,float range,uint sequence)
+        {
+            if(!IsServer||!Finite(yaw)||!Finite(range))return false;
+            if(receivedAim&&unchecked((int)(sequence-serverAimSequence))<0)return false;
+            receivedAim=true;serverAimSequence=sequence;
+            heading=Mathf.Repeat(yaw,360);AimYaw.Value=heading;AimRange.Value=Mathf.Clamp(range,MinAimRange,MaxAimRange);
+            return true;
         }
         void FixedUpdate()
         {
@@ -123,7 +144,7 @@ namespace SurvivalWorld
                 if(controller.isGrounded&&!Crouched.Value&&!Airborne.Value&&Health.Value>0&&!TestDead.Value){
                     JumpClip.Value=BakedMotion.JumpRole(combat.Equipped.Value,input.sqrMagnitude>.01f,sprint);
                     JumpStart.Value=NetworkManager.ServerTime.Time;Airborne.Value=true;
-                    jumpMove=input;jumpSpeed=sprint?runSpeed:walkSpeed;jumpYaw=input.sqrMagnitude>.01f?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:transform.eulerAngles.y;
+                    jumpMove=input;jumpSpeed=MovementSpeed(false,sprint&&Thirst.Value>8,combat.Aiming.Value);jumpYaw=input.sqrMagnitude>.01f?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:transform.eulerAngles.y;
                     JumpLift.Value=0;
                 }
                 jumpQueued=false;
@@ -133,9 +154,9 @@ namespace SurvivalWorld
             controller.height=height;controller.center=new Vector3(0,height*.5f,0);controller.stepOffset=Mathf.Min(.25f,height*.2f);
             var move=Airborne.Value?jumpMove:input;
             if(Health.Value<=0||TestDead.Value||combat.KnifeBusy)move=Vector3.zero;
-            bool running=!Crouched.Value&&sprint&&Thirst.Value>8&&Health.Value>0&&move.sqrMagnitude>.01f;
+            bool running=!Crouched.Value&&!combat.Aiming.Value&&sprint&&Thirst.Value>8&&Health.Value>0&&move.sqrMagnitude>.01f;
             Running.Value=running;
-            float speed=Airborne.Value?jumpSpeed:Crouched.Value?1.2f:running?runSpeed:combat.Aiming.Value?1.35f:walkSpeed;
+            float speed=Airborne.Value?jumpSpeed:MovementSpeed(Crouched.Value,running,combat.Aiming.Value);
             float bodyYaw=heading;
             if(move.sqrMagnitude>.01f){
                 float moveYaw=Mathf.Atan2(move.x,move.z)*Mathf.Rad2Deg;
@@ -151,7 +172,7 @@ namespace SurvivalWorld
             float wantedLift=Airborne.Value?BakedMotion.JumpLift(JumpClip.Value,JumpElapsed):0;
             float liftDelta=wantedLift-JumpLift.Value;change.y+=liftDelta;
             var before=transform.position;var flags=controller.Move(change);JumpLift.Value=(flags&CollisionFlags.Above)!=0?Mathf.Min(wantedLift,JumpLift.Value):wantedLift;
-            var actual=transform.position-before;actual.y=0;MoveVector.Value=Vector3.ClampMagnitude(actual/dt,3);
+            var actual=transform.position-before;actual.y=0;MoveVector.Value=Vector3.ClampMagnitude(actual/dt,RunSpeed);
             if(transform.position.y < -10)
             {
                 var p=WorldDefinition.Clamp(transform.position); p.y=WorldStreamer.Instance.world.Height(p.x,p.z)+1;
