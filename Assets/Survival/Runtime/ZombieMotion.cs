@@ -33,7 +33,9 @@ namespace SurvivalWorld
         double previousStart=double.NaN;
         float blendElapsed;
         bool posed,heldFinal;
+        double lastSampleClock=double.NaN;
         public bool Ready=>library!=null;
+        public bool HeldFinal=>heldFinal;
         void Awake(){Initialize();}
         public void Initialize()
         {
@@ -88,7 +90,8 @@ namespace SurvivalWorld
                 else blendElapsed=.15f;
                 previousClip=index;previousStart=started;heldFinal=false;
             }
-            blendElapsed+=Time.deltaTime;float w=Mathf.Clamp01(blendElapsed/.15f);
+            float sampleDt=double.IsNaN(lastSampleClock)?Time.deltaTime:Mathf.Clamp((float)(now-lastSampleClock),0,.15f);
+            lastSampleClock=now;blendElapsed+=sampleDt;float w=Mathf.Clamp01(blendElapsed/.15f);
             for(int i=0;i<n;i++)
             {
                 var q=Quaternion.Slerp(Q(oa+i*4),Q(ob+i*4),f-a);

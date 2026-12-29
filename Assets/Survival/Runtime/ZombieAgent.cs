@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -24,7 +25,17 @@ namespace SurvivalWorld
         public NetworkVariable<bool> PoseLoop=new(true);
         CharacterController controller;
         Renderer[] visualRenderers;
-        bool rendered=true,populationConfigured,populationRunner;
+        bool rendered=true,populationConfigured,populationRunner,corpseFrozen,corpseBakeAttempted;
+        float nextVisualSample,nextSteering;
+        Vector3 steeringInput,cachedSteering;
+        readonly RaycastHit[] sightHits=new RaycastHit[16],obstacleHits=new RaycastHit[24];
+        static readonly float[] avoidAngles={45f,80f,115f,-45f,-80f,-115f,180f};
+        static readonly Dictionary<(int,int),Mesh> corpseMeshes=new();
+        public static void ClearCorpseMeshes()
+        {
+            foreach(var mesh in corpseMeshes.Values)if(mesh)Destroy(mesh);
+            corpseMeshes.Clear();
+        }
         float populationHealth=65f;
         int populationDeathClip=-1;
         public void ConfigurePopulation(float health,bool runner,int deadClip=-1)
@@ -65,7 +76,8 @@ namespace SurvivalWorld
         {
             if(!motion)motion=GetComponent<ZombieMotion>();if(motion)motion.Initialize();
             if(!IsServer)return;
-            if(!motion||!motion.Ready){Debug.LogError("Zombie assets missing.",this);NetworkObject.Despawn();return;}
+            if(!motion||!motion.Ready)
+            {Debug.LogError("Zombie assets missing.",this);Lost=true;Health.Value=0;return;}
             controller.enabled=true;home=transform.position;
             Runner.Value=populationConfigured?populationRunner:UnityEngine.Random.value<runnerChance;
             if(populationConfigured)Health.Value=Mathf.Max(0f,populationHealth);
@@ -96,9 +108,44 @@ namespace SurvivalWorld
             if(!IsSpawned||!IsClient)return;
             var local=NetworkManager.LocalClient?.PlayerObject;
             float radius=ZombieDirector.Instance?ZombieDirector.Instance.ViewRadius:ZombieDirector.DefaultViewRadius;
-            bool visible=local&&Flat(local.transform.position-transform.position).sqrMagnitude<=radius*radius;
-            if(visible!=rendered){rendered=visible;foreach(var r in visualRenderers)if(r)r.enabled=visible;}
-            if(visible&&motion&&motion.Ready)motion.Sample(Pose.Value,PoseStart.Value,PoseRate.Value,PoseLoop.Value,Clock);
+            float distance=local?Flat(local.transform.position-transform.position).magnitude:float.PositiveInfinity;
+            bool visible=distance<=radius;
+            if(visible!=rendered){rendered=visible;foreach(var r in visualRenderers)if(r)r.enabled=visible;nextVisualSample=0;}
+            if(!visible||corpseFrozen||!motion||!motion.Ready||Time.unscaledTime<nextVisualSample)return;
+            // Keep close combat smooth; avoid evaluating 65 bones on every frame for distant agents.
+            nextVisualSample=Time.unscaledTime+(distance<20f?0f:distance<40f?1f/20f:1f/12f);
+            var shadow=distance<35f?UnityEngine.Rendering.ShadowCastingMode.On:UnityEngine.Rendering.ShadowCastingMode.Off;
+            foreach(var r in visualRenderers)if(r&&r.shadowCastingMode!=shadow)r.shadowCastingMode=shadow;
+            motion.Sample(Pose.Value,PoseStart.Value,PoseRate.Value,PoseLoop.Value,Clock);
+            if(Dead&&motion.HeldFinal&&!corpseBakeAttempted)FreezeCorpse();
+        }
+        void FreezeCorpse()
+        {
+            corpseBakeAttempted=true;
+            var skin=GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if(!skin||!skin.sharedMesh)return;
+            // Same two final poses for every zombie: share the baked static meshes.
+            // Retain the network object and death location; stop skinning the body.
+            try
+            {
+                var key=(skin.sharedMesh.GetInstanceID(),Pose.Value);
+                if(!corpseMeshes.TryGetValue(key,out var baked)||!baked)
+                {
+                    baked=new Mesh{name="Zombie corpse "+Pose.Value};
+                    try{skin.BakeMesh(baked);baked.RecalculateBounds();}
+                    catch{Destroy(baked);throw;}
+                    if(baked.vertexCount==0){Destroy(baked);return;}
+                    corpseMeshes[key]=baked;
+                }
+                var visual=new GameObject("Frozen corpse visual");
+                visual.transform.SetParent(skin.transform,false);
+                visual.AddComponent<MeshFilter>().sharedMesh=baked;
+                var renderer=visual.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials=skin.sharedMaterials;
+                renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                skin.enabled=false;visualRenderers=new Renderer[]{renderer};corpseFrozen=true;
+            }
+            catch(Exception e){Debug.LogWarning("Zombie: Leichen-Mesh konnte nicht eingefroren werden: "+e.Message,this);}
         }
         static bool Alive(PlayerSurvival p)=>p&&p.IsSpawned&&p.Health.Value>0&&!p.TestDead.Value&&!p.RespawnProtected;
         bool ClearSight(PlayerSurvival p)
@@ -108,13 +155,14 @@ namespace SurvivalWorld
             Vector3 to=p.transform.position+Vector3.up*(p.Crouched.Value?.83f:1.28f);
             var delta=to-from;
             if(delta.sqrMagnitude<.0001f)return true;
-            var hits=Physics.RaycastAll(from,delta.normalized,delta.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            foreach(var h in hits)
+            int count=Physics.RaycastNonAlloc(from,delta.normalized,sightHits,delta.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
             {
-                if(h.collider.transform.IsChildOf(transform)||h.collider.transform.IsChildOf(p.transform))continue;
+                var collider=sightHits[i].collider;
+                if(!collider||collider.transform.IsChildOf(transform)||collider.transform.IsChildOf(p.transform))continue;
                 return false;
             }
-            return true;
+            return count<sightHits.Length;
         }
         bool See(PlayerSurvival p,float distance)=>distance<=sightRange&&InCone(transform.forward,p.transform.position-transform.position,sightAngle)&&ClearSight(p);
         bool Hear(PlayerSurvival p,float distance)
@@ -174,15 +222,11 @@ namespace SurvivalWorld
         void FixedUpdate()
         {
             if(!IsSpawned||!IsServer||Dead||!controller.enabled)return;
-            float dt=Time.fixedDeltaTime;
-            // Distant attracted agents continue to travel, but avoid running full
-            // 50 Hz obstacle queries outside the player's visibility bubble.
-            if(ZombieDirector.Instance&&!ZombieDirector.Instance.NearLivingPlayer(transform.position))
-            {
-                farStep+=dt;if(farStep<.10f)return;dt=farStep;farStep=0;
-            }
-            else farStep=0;
-            if(Time.time>=nextSense){nextSense=Time.time+.17f;Sense();}
+            float distance=ZombieDirector.Instance?ZombieDirector.Instance.NearestLivingPlayer(transform.position):0;
+            float interval=distance<20f?.04f:distance<45f?.08f:.14f;
+            farStep+=Time.fixedDeltaTime;if(farStep+.0001f<interval)return;
+            float dt=farStep;farStep=0;
+            if(Time.time>=nextSense){nextSense=Time.time+(distance<20f?.20f:.40f);Sense();}
             if(attacking){AttackTick(dt);return;}
             if(hasMemory)
             {
@@ -238,17 +282,20 @@ namespace SurvivalWorld
         bool Obstructed(Vector3 direction,float length)
         {
             var start=transform.position+Vector3.up*.80f;
-            var hits=Physics.SphereCastAll(start,.28f,direction,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            foreach(var h in hits)
-                if(!h.collider.transform.IsChildOf(transform)&&!(h.collider is TerrainCollider)&&
-                   !(hasMemory&&Alive(target)&&h.collider.transform.IsChildOf(target.transform)))return true;
-            return false;
+            int count=Physics.SphereCastNonAlloc(start,.28f,direction,obstacleHits,length,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var collider=obstacleHits[i].collider;
+                if(collider&&!collider.transform.IsChildOf(transform)&&!(collider is TerrainCollider)&&
+                   !(hasMemory&&Alive(target)&&collider.transform.IsChildOf(target.transform)))return true;
+            }
+            return count>=obstacleHits.Length;
         }
         Vector3 Avoid(Vector3 direction)
         {
             if(!Obstructed(direction,1.15f)&&Time.time>=avoidUntil)return direction;
             if(Time.time>=avoidUntil){avoidSide=UnityEngine.Random.value<.5f?-1:1;avoidUntil=Time.time+.85f;}
-            foreach(float a in new[]{45f,80f,115f,-45f,-80f,-115f,180f})
+            foreach(float a in avoidAngles)
             {
                 var test=Quaternion.Euler(0,a*avoidSide,0)*direction;
                 if(!Obstructed(test,1.15f))return test;
@@ -257,7 +304,13 @@ namespace SurvivalWorld
         }
         void Move(Vector3 delta,int clip,float rate,float dt)
         {
-            var direction=Avoid(delta.normalized);
+            var wanted=delta.normalized;
+            if(wanted.sqrMagnitude<.001f){SetPose(idle,true,1f);Gravity(Vector3.zero,dt);return;}
+            if(Time.time>=nextSteering||Vector3.Dot(wanted,steeringInput)<.85f)
+            {
+                steeringInput=wanted;cachedSteering=Avoid(wanted);nextSteering=Time.time+.12f;
+            }
+            var direction=cachedSteering;
             if(direction.sqrMagnitude<.001f){SetPose(idle,true,1f);Gravity(Vector3.zero,dt);return;}
             Turn(direction,dt);
             float speed=Mathf.Max(.2f,motion.ReferenceSpeed(clip))*rate;
@@ -272,7 +325,12 @@ namespace SurvivalWorld
         {
             vertical=controller.isGrounded?-2f:Mathf.Max(-25f,vertical-20f*dt);
             var wanted=WorldDefinition.Clamp(transform.position+desired*dt);
-            if(WorldStreamer.Instance)WorldStreamer.Instance.EnsureCell(wanted);
+            var stream=WorldStreamer.Instance;
+            if(stream)
+            {
+                if(!stream.IsLoaded(WorldDefinition.Cell(transform.position)))return;
+                if(!stream.IsLoaded(WorldDefinition.Cell(wanted)))wanted=transform.position;
+            }
             var step=wanted-transform.position;step.y=vertical*dt;
             controller.Move(step);
             if(transform.position.y<-10f){Lost=true;Health.Value=0;controller.enabled=false;}
