@@ -15,13 +15,16 @@ namespace SurvivalWorld
         public GameObject zombiePrefab;
         [Header("Population / streaming")]
         [Range(30,150)] public float viewRadius=DefaultViewRadius;
-        [Min(1)] public int populationPerPlayer=28,populationMaximum=56;
+        [Range(1,16)] public int populationPerPlayer=16;
+        [Range(1,28)] public int populationMaximum=28;
         public float minSpawnDistance=7f;
         [Header("Gunshot attraction")]
-        [Min(100)] public float gunshotRadius=250f;
-        [Min(56)] public int gunshotPopulationMaximum=192;
-        const float Grid=22f,Tick=.40f,ActivationBuffer=6f,RetireBuffer=15f,GunshotActivationSeconds=45f;
-        const int SpawnBudget=12;
+        [Range(25,100)] public float gunshotRadius=100f;
+        [Range(1,32)] public int gunshotPopulationMaximum=32;
+        const int GunshotPerPlayer=22;
+        const float Grid=22f,Tick=.60f,ActivationBuffer=6f,RetireBuffer=15f,GunshotActivationSeconds=16f;
+        const int SpawnBudget=3,MaxGunshotEvents=4;
+        public float GunshotRadius=>gunshotRadius;
         public float ViewRadius=>viewRadius;
         public string Status {get;private set;}="Initialisierung";
         public int LocalCount {get;private set;}
@@ -37,18 +40,23 @@ namespace SurvivalWorld
             public int deathClip=-1,heardShot;
             public ZombieAgent agent;
         }
-        sealed class Gunshot {public Vector3 origin;public int sequence;public float expiry;}
+        sealed class Gunshot {public Vector3 origin;public int sequence;public float expiry,reportedAt;}
         readonly List<Gunshot> gunshots=new();
         readonly List<Record> corpses=new();
         int shotSequence;
         public void ReportGunshot(Vector3 origin)
         {
             if(!registered||!manager||!manager.IsServer||!manager.IsListening)return;
-            // Burst fire refreshes a nearby event rather than allocating one per round.
+            // Do not repeatedly reset an entire horde on each round in a burst.
             for(int i=gunshots.Count-1;i>=0;i--)
-                if(Distance(gunshots[i].origin,origin)<5f)gunshots.RemoveAt(i);
-            if(gunshots.Count>=24)gunshots.RemoveAt(0);
-            var shot=new Gunshot{origin=origin,sequence=++shotSequence,expiry=Time.time+GunshotActivationSeconds};
+            {
+                var old=gunshots[i];if(Distance(old.origin,origin)>=5f)continue;
+                if(Distance(old.origin,origin)<2f&&Time.time-old.reportedAt<.35f)
+                {old.expiry=Time.time+GunshotActivationSeconds;return;}
+                gunshots.RemoveAt(i);
+            }
+            if(gunshots.Count>=MaxGunshotEvents)gunshots.RemoveAt(0);
+            var shot=new Gunshot{origin=origin,sequence=++shotSequence,reportedAt=Time.time,expiry=Time.time+GunshotActivationSeconds};
             gunshots.Add(shot);
             foreach(var record in active)
                 if(record.agent&&!record.agent.Dead&&Distance(record.agent.transform.position,origin)<=gunshotRadius)
@@ -77,8 +85,17 @@ namespace SurvivalWorld
         readonly Dictionary<string,float> retryAfter=new();
         int blocked;
 
-        void Awake(){Instance=this;}
-        void OnDestroy(){if(Instance==this)Instance=null;}
+        void Awake()
+        {
+            Instance=this;
+            // Existing local scenes serialize the previous 250 m / 192-agent values.
+            // Clamp those too, not just the defaults for newly created directors.
+            gunshotRadius=Mathf.Clamp(gunshotRadius,25,100);
+            populationPerPlayer=Mathf.Clamp(populationPerPlayer,1,16);
+            populationMaximum=Mathf.Clamp(populationMaximum,1,28);
+            gunshotPopulationMaximum=Mathf.Clamp(gunshotPopulationMaximum,1,32);
+        }
+        void OnDestroy(){if(Instance==this){ZombieAgent.ClearCorpseMeshes();Instance=null;}}
         // Called before networking starts, including when an older local scene has no director.
         public static ZombieDirector Ensure(NetworkManager net)
         {
@@ -105,7 +122,23 @@ namespace SurvivalWorld
             if(manager.IsListening){Status="Zombie-Registrierung zu spät – Spiel neu starten";Debug.LogError(Status,this);return;}
             if(!zombiePrefab.GetComponent<NetworkObject>()||!zombiePrefab.GetComponent<ZombieAgent>()||!zombiePrefab.GetComponent<ZombieMotion>())
             {Status="Zombie-Prefab unvollständig – Setup erneut ausführen";Debug.LogError(Status,this);return;}
-            try{manager.AddNetworkPrefab(zombiePrefab);}catch(System.Exception e){Status="Zombie-Registrierung fehlgeschlagen: "+e.Message;Debug.LogException(e,this);return;}
+            try
+            {
+                // Unity's default prefabs list may already contain the generated local Zombie.
+                // Register only when neither the processed runtime list nor a configured list has it.
+                var prefabs=manager.NetworkConfig.Prefabs;
+                bool known=prefabs.Contains(zombiePrefab);
+                if(!known&&prefabs.NetworkPrefabsLists!=null)
+                    foreach(var list in prefabs.NetworkPrefabsLists)
+                        if(list&&list.Contains(zombiePrefab)){known=true;break;}
+                if(!known)
+                {
+                    if(manager.IsListening){Status="Zombie-Registrierung zu spät – Spiel neu starten";return;}
+                    manager.AddNetworkPrefab(zombiePrefab);
+                    if(!prefabs.Contains(zombiePrefab)){Status="Zombie-Registrierung fehlgeschlagen: Prefab nicht übernommen";Debug.LogError(Status,this);return;}
+                }
+            }
+            catch(System.Exception e){Status="Zombie-Registrierung fehlgeschlagen: "+e.Message;Debug.LogException(e,this);return;}
             registered=true;Status="Bereit";
             Debug.Log("ZombieDirector: Prefab registriert; Sicht-/Netzwerkradius "+viewRadius+" m.",this);
         }
@@ -114,7 +147,7 @@ namespace SurvivalWorld
         {
             float result=float.PositiveInfinity;foreach(var player in players)result=Mathf.Min(result,Distance(player,p));return result;
         }
-        public bool NearLivingPlayer(Vector3 position)=>Nearest(position)<=viewRadius+ActivationBuffer;
+        public float NearestLivingPlayer(Vector3 position)=>Nearest(position);
         // The procedural buildings all have a known front opening. Route investigations via
         // the opening instead of trying to push through the nearest solid exterior wall.
         public Vector3 InvestigationWaypoint(Vector3 from,Vector3 goal)
@@ -167,21 +200,33 @@ namespace SurvivalWorld
         void RefreshObservers(ZombieAgent agent)
         {
             var obj=agent.NetworkObject;
+            if(!obj||!obj.IsSpawned)return;
             foreach(var client in manager.ConnectedClientsList)
             {
                 if(client.ClientId==NetworkManager.ServerClientId)continue;
-                bool visible=PlayerInRange(client.ClientId,agent.transform.position);
-                bool observed=obj.IsNetworkVisibleTo(client.ClientId);
-                if(visible&&!observed)obj.NetworkShow(client.ClientId);
-                else if(!visible&&observed)obj.NetworkHide(client.ClientId);
+                try
+                {
+                    bool visible=PlayerInRange(client.ClientId,agent.transform.position);
+                    bool observed=obj.IsNetworkVisibleTo(client.ClientId);
+                    if(visible&&!observed)obj.NetworkShow(client.ClientId);
+                    else if(!visible&&observed)obj.NetworkHide(client.ClientId);
+                }
+                catch(System.Exception e){ReportNetworkError("Observer",e);}
             }
+        }
+        float networkErrorLogAt;
+        void ReportNetworkError(string operation,System.Exception e)
+        {
+            if(Time.unscaledTime<networkErrorLogAt)return;
+            networkErrorLogAt=Time.unscaledTime+5f;
+            Debug.LogWarning("ZombieDirector "+operation+": "+e,this);
         }
         void Update()
         {
             if(!registered||!manager)return;
             if(!manager.IsListening)
             {
-                if(wasListening){records.Clear();active.Clear();corpses.Clear();gunshots.Clear();shotSequence=0;retryAfter.Clear();wasListening=false;LocalCount=0;Status="Bereit";}
+                if(wasListening){records.Clear();active.Clear();corpses.Clear();gunshots.Clear();shotSequence=0;retryAfter.Clear();ZombieAgent.ClearCorpseMeshes();wasListening=false;LocalCount=0;Status="Bereit";}
                 return;
             }
             wasListening=true;
@@ -217,10 +262,16 @@ namespace SurvivalWorld
                 float distance=Nearest(agent.transform.position);
                 bool distant=distance>viewRadius+RetireBuffer;
                 bool keepInvestigator=!agent.Dead&&agent.InvestigatingGunshot&&distance<=gunshotRadius+RetireBuffer+30f;
-                if(agent.Lost||(distant&&!keepInvestigator))
+                if(agent.Lost||!stream.IsLoaded(WorldDefinition.Cell(agent.transform.position))||(distant&&!keepInvestigator))
                 {
                     record.health=agent.Health.Value;record.runner=agent.Runner.Value;
-                    agent.NetworkObject.Despawn(true);record.agent=null;active.RemoveAt(i);continue;
+                    var obj=agent.NetworkObject;
+                    if(obj&&obj.IsSpawned)
+                    {
+                        try{obj.Despawn(true);}catch(System.Exception e){ReportNetworkError("Despawn",e);}
+                        if(obj&&obj.IsSpawned)continue;
+                    }
+                    record.agent=null;active.RemoveAt(i);continue;
                 }
                 if(!agent.Dead){living++;Notify(record,LatestShot(agent.transform.position));}
                 RefreshObservers(agent);
@@ -229,23 +280,31 @@ namespace SurvivalWorld
 
             // Stream the exact death location and frozen pose back in if the player returns.
             // No timed corpse removal, and killed slots never generate living zombies again this session.
-            int restored=0;
+            int spawnAttempts=0;
             foreach(var record in corpses)
             {
                 if(record.agent||Nearest(record.corpsePosition)>viewRadius+ActivationBuffer)continue;
-                if(restored>=SpawnBudget)break;
-                if(!stream.IsLoaded(WorldDefinition.Cell(record.corpsePosition)))stream.EnsureCell(record.corpsePosition);
-                if(SpawnRecord(record,record.corpsePosition,record.corpseRotation))restored++;
-                else if(!registered)return;
+                if(spawnAttempts>=1)break;
+                // Terrain streaming belongs to the player, not to zombie activation.
+                if(!stream.IsLoaded(WorldDefinition.Cell(record.corpsePosition)))continue;
+                spawnAttempts++;
+                if(!SpawnRecord(record,record.corpsePosition,record.corpseRotation)&&!registered)return;
             }
 
-            BuildCandidates(stream);Physics.SyncTransforms();
-            int normalCap=Mathf.Min(populationMaximum,players.Count*populationPerPlayer),spawned=0;
-            int attractionCap=Mathf.Max(normalCap,gunshotPopulationMaximum);
+            int normalCap=Mathf.Min(populationMaximum,players.Count*populationPerPlayer);
+            int attractionCap=Mathf.Max(normalCap,Mathf.Min(gunshotPopulationMaximum,players.Count*GunshotPerPlayer));
+            houses.Clear();stream.CollectBuildings(houses);
             blocked=0;
+            // Do not repeatedly rebuild the candidate grid or sync all physics transforms when full.
+            if(living>=attractionCap||(living>=normalCap&&gunshots.Count==0))
+            {
+                Status=$"Aktiv {living}/{(gunshots.Count>0||living>normalCap?attractionCap:normalCap)} · Schall {gunshotRadius:0} m · Leichen {corpses.Count}";
+                return;
+            }
+            BuildCandidates(stream);Physics.SyncTransforms();
             foreach(var candidate in candidates)
             {
-                if(spawned>=SpawnBudget||living>=attractionCap)break;
+                if(spawnAttempts>=SpawnBudget||living>=attractionCap)break;
                 var shot=LatestShot(candidate.center);
                 bool nearby=Nearest(candidate.center)<=viewRadius+ActivationBuffer+10f;
                 if(!nearby&&shot==null)continue;
@@ -271,27 +330,49 @@ namespace SurvivalWorld
                 if(playerDistance>viewRadius+ActivationBuffer&&shot!=null&&record.heardShot>=shot.sequence)continue;
                 if(living>=normalCap&&shot==null)continue;
                 if(Occupied(position)){blocked++;retryAfter[candidate.key]=Time.time+3f;continue;}
+                spawnAttempts++;
                 if(!SpawnRecord(record,position,Quaternion.Euler(0,(float)rng.NextDouble()*360f,0)))
                 {
                     if(!registered)return;
                     blocked++;retryAfter[candidate.key]=Time.time+3f;continue;
                 }
-                retryAfter.Remove(candidate.key);Notify(record,shot);living++;spawned++;
+                retryAfter.Remove(candidate.key);Notify(record,shot);living++;
             }
-            Status=$"Aktiv {living}/{(gunshots.Count>0?attractionCap:normalCap)} · Leichen {corpses.Count} · Kandidaten {candidates.Count} · blockiert {blocked}";
+            Status=$"Aktiv {living}/{(gunshots.Count>0||living>normalCap?attractionCap:normalCap)} · Schall {gunshotRadius:0} m · Leichen {corpses.Count} · blockiert {blocked}";
         }
         bool SpawnRecord(Record record,Vector3 position,Quaternion rotation)
         {
-            var instance=Instantiate(zombiePrefab,position,rotation);
-            var agent=instance.GetComponent<ZombieAgent>();
-            if(!agent.motion||!agent.motion.Ready)
-            {Destroy(instance);Status="Zombie-Animationen fehlen oder sind ungültig – Setup erneut ausführen";Debug.LogError(Status,this);registered=false;return false;}
-            agent.ConfigurePopulation(record.health,record.runner,record.deathClip);
-            var networkObject=instance.GetComponent<NetworkObject>();
-            networkObject.CheckObjectVisibility=id=>PlayerInRange(id,instance.transform.position);
-            try{networkObject.Spawn(true);}catch(System.Exception ex){Destroy(instance);Status="Zombie-Netzwerkspawn fehlgeschlagen: "+ex.Message;Debug.LogException(ex,this);return false;}
-            if(!networkObject.IsSpawned){if(instance)Destroy(instance);return false;}
-            record.agent=agent;active.Add(record);return true;
+            GameObject instance=null;NetworkObject networkObject=null;
+            try
+            {
+                instance=Instantiate(zombiePrefab,position,rotation);
+                var agent=instance.GetComponent<ZombieAgent>();
+                networkObject=instance.GetComponent<NetworkObject>();
+                if(!agent||!networkObject||!agent.motion||!agent.motion.Ready)
+                {Destroy(instance);Status="Zombie-Animationen fehlen oder sind ungültig – Setup erneut ausführen";Debug.LogError(Status,this);registered=false;return false;}
+                agent.ConfigurePopulation(record.health,record.runner,record.deathClip);
+                networkObject.CheckObjectVisibility=id=>instance&&PlayerInRange(id,instance.transform.position);
+                networkObject.Spawn(true);
+                if(!networkObject||!networkObject.IsSpawned){if(instance)Destroy(instance);return false;}
+                record.agent=agent;active.Add(record);return true;
+            }
+            catch(System.Exception e)
+            {
+                // Do not destroy a still-spawned NetworkObject behind Netcode's back.
+                if(networkObject&&networkObject.IsSpawned)
+                {
+                    try{networkObject.Despawn(true);}catch(System.Exception cleanup){ReportNetworkError("Spawn cleanup",cleanup);}
+                }
+                if(instance&&networkObject&&networkObject.IsSpawned)
+                {
+                    // A partially successful spawn is still owned by Netcode. Track it
+                    // so the normal update/retirement path can clean it up safely.
+                    var survivor=instance.GetComponent<ZombieAgent>();
+                    if(survivor){record.agent=survivor;active.Add(record);ReportNetworkError("Spawn",e);return true;}
+                }
+                if(instance&&(!networkObject||!networkObject.IsSpawned))Destroy(instance);
+                ReportNetworkError("Spawn",e);return false;
+            }
         }
         static int Seed(int world,int a,int b,int c)
             =>unchecked(world*397^a*73856093^b*19349663^c*83492791);
@@ -304,7 +385,7 @@ namespace SurvivalWorld
         }
         void BuildCandidates(WorldStreamer stream)
         {
-            houses.Clear();stream.CollectBuildings(houses);candidates.Clear();candidateKeys.Clear();outdoorCells.Clear();
+            candidates.Clear();candidateKeys.Clear();outdoorCells.Clear();
             int worldSeed=stream.world.seed;
             foreach(var house in houses)
             {
@@ -377,7 +458,7 @@ namespace SurvivalWorld
             ground=default;
             var world=stream.world;var cell=WorldDefinition.Cell(p);
             if(world.HasLake(cell)&&Distance(p,WorldDefinition.Origin(cell)+new Vector3(250,0,250))<115f)return false;
-            if(!stream.IsLoaded(cell)){stream.EnsureCell(p);Physics.SyncTransforms();}
+            if(!stream.IsLoaded(cell))return false;
             float reference=house?house.transform.position.y:world.Height(p.x,p.z);
             // Interior ray starts below the roof. Only real ground-level floors are valid,
             // not shelves, beds, counters or roofs.
