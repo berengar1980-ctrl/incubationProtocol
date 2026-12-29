@@ -105,3 +105,20 @@
 *.sln
 *.pdb
 __pycache__/
+
+# Original game-generated gunshot effects only (not private source/model assets).
+!/Assets/Survival/Resources/
+!/Assets/Survival/Resources.meta
+/Assets/Survival/Resources/**
+!/Assets/Survival/Resources/Incubation/
+!/Assets/Survival/Resources/Incubation.meta
+!/Assets/Survival/Resources/Incubation/Audio/
+!/Assets/Survival/Resources/Incubation/Audio.meta
+!/Assets/Survival/Resources/Incubation/Audio/PistolShot.ogg
+!/Assets/Survival/Resources/Incubation/Audio/PistolShot.ogg.meta
+!/Assets/Survival/Resources/Incubation/Audio/CarbineShot.ogg
+!/Assets/Survival/Resources/Incubation/Audio/CarbineShot.ogg.meta
+!/Assets/Survival/Resources/Incubation/Effects/
+!/Assets/Survival/Resources/Incubation/Effects.meta
+!/Assets/Survival/Resources/Incubation/Effects/ShotParticle.shader
+!/Assets/Survival/Resources/Incubation/Effects/ShotParticle.shader.meta

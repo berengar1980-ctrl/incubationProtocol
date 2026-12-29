@@ -22,7 +22,7 @@ Die Dateien in `Assets/Survival/ZombiesLocal/` und `Assets/Survival/Generated/` 
 
 ## Erste Balance (Inspector)
 
-- Zombie Director: 80 m sicht- und netzwerkrelevanter Radius um die Spielfigur, unabhängig vom Kamerazoom; Aktivierung bis 86 m, Deaktivierung über 95 m. Die KI läuft nur in der Vereinigung der nahen Bereiche der lebenden Spieler. Serverinteresse pro Client, Host blendet seine weiter entfernten Renderers aus. Bis zu 28 aktive Zombies pro Spieler, insgesamt 56.
+- Zombie Director: 80 m sicht- und netzwerkrelevanter Radius um die Spielfigur, unabhängig vom Kamerazoom; Aktivierung bis 86 m, Deaktivierung über 95 m. Die KI läuft nur in der Vereinigung der nahen Bereiche der lebenden Spieler. Serverinteresse pro Client, Host blendet seine weiter entfernten Renderers aus. Normal bis zu 28 aktive Zombies pro Spieler, insgesamt 56. Schüsse aktivieren zusätzlich die Population bis 250 m (Sicherheitslimit 192 lebende Agents); außerhalb des Sichtbereichs läuft die Bewegung mit reduziertem Simulationstakt. Leichen zählen nicht zum lebenden Budget.
 - Deterministische Population aus Weltseed: fast alle modularen Gebäude haben 1–3 Zombies (große Gebäude bis 4); zusätzliche Outdoor-Slots mit geringerer Dichte in der Wildnis. Innenräume werden unterhalb des Dachs auf echten bodennahen Collidern geprüft; Hindernisse und mindestens 7 m Abstand zu jedem lebenden Spieler werden berücksichtigt. Bis zu 8 Aktivierungen pro 0,4 s, bei blockierten Slots verzögerter erneuter Versuch.
 - Kills bleiben für die Host-Sitzung bestehen, auch wenn Chunks verlassen werden. Entfernte Überlebende werden bei Rückkehr an ihrem ursprünglichen Populationsanker mit Typ und Restgesundheit reaktiviert. Bei Host-Neustart wird die Population neu aufgebaut; noch keine dauerhafte Weltspieldatei für Zombies.
 - Zombie Agent: 18 m Sicht, 110° Sichtkegel, Sichtlinie durch Collider geprüft. Eine Wand verhindert Sicht.
@@ -30,7 +30,7 @@ Die Dateien in `Assets/Survival/ZombiesLocal/` und `Assets/Survival/Generated/` 
 - Nach Kontakt wird die letzte bekannte Position bis zu 5 s untersucht. Kein fortlaufendes Aktualisieren bei verlorenem Sicht- und Hörkontakt.
 - Ca. 35 % Renner; die Art bleibt für die Lebensdauer des Zombies konstant. Zufällige Idle-/Walk-Varianten und individuelle Tempi. Geht/Rennt der Zombie nicht tatsächlich, wird ein Idle gespielt.
 - Nahkampf: 1,35 m Startreichweite, zufällig Punch, Headbutt oder Kick; beim ungefähren Kontaktframe erneute Distanz-, Blickrichtungs- und Sichtlinienprüfung. 12 Schaden. Kein Schaden durch Wände. 65 HP; Pistole 24, Maschinenpistole 20, Messer 30 Schaden. Schaden serverseitig.
-- Hindernisse: CharacterController, lokale SphereCast-Ausweichsteuerung, keine vollständige Wegsuche um komplexe Gebäude. Zombies können an Sackgassen hängen bleiben. Kein spezieller Death-Clip im Pack; tödliche Treffer deaktivieren Kollision, spielen Agonizing und despawnen nach 3 s. Getötete Slots werden innerhalb derselben Host-Sitzung nicht nachgespawnt.
+- Hindernisse: CharacterController, lokale SphereCast-Ausweichsteuerung, keine vollständige Wegsuche um komplexe Gebäude. Zombies können an Sackgassen hängen bleiben. Kein spezieller Death-Clip im Pack; zwei vorhandene Aufsteh-Clips werden rückwärts als Fallanimation gespielt und im liegenden Anfangsframe eingefroren. Leichen haben keine stehende Kollision und bleiben bis zum Ende der Host-Sitzung erhalten, inklusive Rückkehr nach Distanz-Streaming.
 - Netzwerk: nur der Server entscheidet über Spawns, FOV, Hören, Bewegung und Treffer; NetworkTransform und synchronisierte Clipwahl/-zeit für Clients. Die lokale Szene registriert das Zombie-Prefab vor Netzwerkstart.
 
 ## Lokaler Test
@@ -42,6 +42,14 @@ Die Dateien in `Assets/Survival/ZombiesLocal/` und `Assets/Survival/Generated/` 
 5. Mit Messer und Schusswaffen treffen, bis Zombie despawnt. Übungsziel und Waffenpositionierung unverändert prüfen.
 6. Host + Client aus demselben Setup. Prüfen, ob beide dieselben Zombies und Bewegungen sehen, und Health nur durch den Host verändert wird. Client neu verbinden.
 7. Beim Start mit lokalen Daten auf die HUD-Zahlen achten, Häuser im Wohnviertel betreten. Nach 80 m müssen Zombies aus der eigenen Anzeige/Netzwerkinteresse verschwinden; bei entfernten Koop-Spielern bleiben deren Zombies serverseitig aktiv. Keine Zombies auf Dächern oder im See. Töten, Bereich verlassen, zurückkehren: getötete Slots bleiben leer. Bei komplexen Gebäuden Grenzen der lokalen Ausweichsteuerung prüfen.
+
+## Schüsse, Lärm und Tod
+
+- Jeder serverseitig bestätigte Schuss erzeugt ein Geräusch am tatsächlichen Mündungsort. Alle vorhandenen sowie aktivierbaren Zombies bis 250 m werden zum Ursprung alarmiert (auch durch Wände; keine Fernortung des Spielers). Neue Schüsse überschreiben die alte Lärmposition, wenn sie gehört werden. Leise Bewegung/Sicht und Nahkampf bleiben getrennt. Sehr langsame Zombies benötigen mehrere Minuten.
+- Gebäudeausgänge werden über die bekannten Eingänge angesteuert; komplexe Hindernisse bleiben ohne NavMesh ein Grenzfall.
+- Leichen bleiben liegen; außerhalb des 80-m-Sichtradius werden sie nicht gerendert, außerhalb der Streaming-Pufferzone werden sie aus dem Netz genommen und bei Rückkehr am gespeicherten Todesort wiederhergestellt. Host-Neustart setzt die Zombie-Population einschließlich Leichen zurück.
+- Keine durchgehenden gelben Tracer mehr. Kurzes Mündungslicht, kleine Partikel und Einschlagstaub; Trefferberechnung/IK bleibt unverändert. Zwei separate originale Schuss-Soundeffekte (OGG), kleine zufällige Tonhöhenvariation und Entfernungspanning vom lokalen Spieler aus. Kein zusätzliches lokales Asset-Paket nötig.
+- Test: einzeln schießen, ungesehen weggehen, sowohl Renner als auch Geher am Schussort beobachten; dann töten, Leiche ansehen, 100 m weggehen und zurückkehren. Bei Koop prüfen, dass der zweite Client die gleichen Schüsse und Leichen sieht/hört.
 
 ## Weitere Testfunktionen
 
