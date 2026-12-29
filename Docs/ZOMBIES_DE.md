@@ -15,20 +15,22 @@
        Assets/Survival/ZombiesLocal/normal1.png
 
    Kein erneuter FBX-Import nötig: Das Paket enthält die bereits auf Ch10 übertragenen 24 Clips, die native Mesh-Quelldaten und die Texturen aus dem geprüften HTML-Tester. Laufclips entfernen nur den linearen Laufweg, nicht die natürliche Hüftbewegung. Die originalen FBX-Dateien bleiben außerhalb des Projekts aufbewahrt.
-4. Unity-Import abwarten. **Survival > Zombies einrichten (lokale Daten)** ausführen. Das Menü öffnet die existierende Survival-Szene und erzeugt nur das Zombie-Prefab, seine Materialien und den Zombie Director. Es ruft das allgemeine Spieler-/Projekt-Setup **nicht** auf.
-5. Play starten, Charakter erstellen und Welt hosten. Zombies erscheinen in Abständen von einigen Sekunden im Umfeld des Spielers. Kein NavMesh-Bake und kein manueller Prefab-Aufbau nötig.
+4. Unity-Import abwarten. Das Editor-Script stellt das lokale Zombie-Prefab nach dem Script-Import automatisch bereit; eine vorhandene Szene ohne Director wird beim Spielstart automatisch ergänzt. Falls das HUD fehlende lokale Daten meldet, **Survival > Zombies einrichten (lokale Daten)** ausführen. Das Menü öffnet die existierende Survival-Szene und erzeugt nur das Zombie-Prefab, seine Materialien und den Zombie Director. Es ruft das allgemeine Spieler-/Projekt-Setup **nicht** auf.
+5. Play starten, Charakter erstellen und Welt hosten. Im HUD steht nun die Anzahl der Zombies im eigenen 80-m-Umkreis. Der Host sieht zusätzlich aktive Zombies, Kandidaten und blockierte Spawnpunkte. Bei 0 aktiven Zombies ist zu unterscheiden, ob lokale Daten fehlen, die Welt lädt, kein lebender Spieler vorhanden ist oder Spawnpositionen blockiert sind. Kein NavMesh-Bake und kein manueller Prefab-Aufbau nötig.
 
 Die Dateien in `Assets/Survival/ZombiesLocal/` und `Assets/Survival/Generated/` sowie die originalen FBX-Dateien gehören **nicht** nach GitHub. Die Ignore-Regeln schließen diese Verzeichnisse aus. Für Koop Host und Client aus demselben lokal eingerichteten Unity-Projekt builden (identische generierte Netzwerk-Prefab-ID). Nicht mit einem alten Client verbinden.
 
 ## Erste Balance (Inspector)
 
-- Zombie Director: bis zu 8 Zombies pro lebendem Spieler, insgesamt höchstens 16. Spawn in 14–28 m Entfernung, außerhalb von Gebäuden auf Gelände; despawn außerhalb 85 m. Keine persistente Zombie-Population in diesem ersten Stand.
+- Zombie Director: 80 m sicht- und netzwerkrelevanter Radius um die Spielfigur, unabhängig vom Kamerazoom; Aktivierung bis 86 m, Deaktivierung über 95 m. Die KI läuft nur in der Vereinigung der nahen Bereiche der lebenden Spieler. Serverinteresse pro Client, Host blendet seine weiter entfernten Renderers aus. Bis zu 28 aktive Zombies pro Spieler, insgesamt 56.
+- Deterministische Population aus Weltseed: fast alle modularen Gebäude haben 1–3 Zombies (große Gebäude bis 4); zusätzliche Outdoor-Slots mit geringerer Dichte in der Wildnis. Innenräume werden unterhalb des Dachs auf echten bodennahen Collidern geprüft; Hindernisse und mindestens 7 m Abstand zu jedem lebenden Spieler werden berücksichtigt. Bis zu 8 Aktivierungen pro 0,4 s, bei blockierten Slots verzögerter erneuter Versuch.
+- Kills bleiben für die Host-Sitzung bestehen, auch wenn Chunks verlassen werden. Entfernte Überlebende werden bei Rückkehr an ihrem ursprünglichen Populationsanker mit Typ und Restgesundheit reaktiviert. Bei Host-Neustart wird die Population neu aufgebaut; noch keine dauerhafte Weltspieldatei für Zombies.
 - Zombie Agent: 18 m Sicht, 110° Sichtkegel, Sichtlinie durch Collider geprüft. Eine Wand verhindert Sicht.
 - Hören ohne Richtungszwang: 2 m stehend, 6 m beim Gehen, 10 m beim Rennen. Geduckt 0 m Hörreichweite, direkte Sicht kann trotzdem zur Entdeckung führen.
 - Nach Kontakt wird die letzte bekannte Position bis zu 5 s untersucht. Kein fortlaufendes Aktualisieren bei verlorenem Sicht- und Hörkontakt.
 - Ca. 35 % Renner; die Art bleibt für die Lebensdauer des Zombies konstant. Zufällige Idle-/Walk-Varianten und individuelle Tempi. Geht/Rennt der Zombie nicht tatsächlich, wird ein Idle gespielt.
 - Nahkampf: 1,35 m Startreichweite, zufällig Punch, Headbutt oder Kick; beim ungefähren Kontaktframe erneute Distanz-, Blickrichtungs- und Sichtlinienprüfung. 12 Schaden. Kein Schaden durch Wände. 65 HP; Pistole 24, Maschinenpistole 20, Messer 30 Schaden. Schaden serverseitig.
-- Hindernisse: CharacterController, lokale SphereCast-Ausweichsteuerung, keine vollständige Wegsuche um komplexe Gebäude. Zombies können an Sackgassen hängen bleiben. Kein spezieller Death-Clip im Pack; tödliche Treffer deaktivieren Kollision, spielen Agonizing und despawnen nach 3 s. Nach dem Tod wird verzögert nachgespawnt.
+- Hindernisse: CharacterController, lokale SphereCast-Ausweichsteuerung, keine vollständige Wegsuche um komplexe Gebäude. Zombies können an Sackgassen hängen bleiben. Kein spezieller Death-Clip im Pack; tödliche Treffer deaktivieren Kollision, spielen Agonizing und despawnen nach 3 s. Getötete Slots werden innerhalb derselben Host-Sitzung nicht nachgespawnt.
 - Netzwerk: nur der Server entscheidet über Spawns, FOV, Hören, Bewegung und Treffer; NetworkTransform und synchronisierte Clipwahl/-zeit für Clients. Die lokale Szene registriert das Zombie-Prefab vor Netzwerkstart.
 
 ## Lokaler Test
@@ -39,6 +41,6 @@ Die Dateien in `Assets/Survival/ZombiesLocal/` und `Assets/Survival/Generated/` 
 4. Mehrere Zombies vergleichen: manche gehen, manche rennen. Hinter einer Wand Deckung suchen, letzte bekannte Position kontrollieren. In Nahkampfreichweite abwarten, dann vor dem Treffer weggehen: kein Treffer außerhalb Reichweite.
 5. Mit Messer und Schusswaffen treffen, bis Zombie despawnt. Übungsziel und Waffenpositionierung unverändert prüfen.
 6. Host + Client aus demselben Setup. Prüfen, ob beide dieselben Zombies und Bewegungen sehen, und Health nur durch den Host verändert wird. Client neu verbinden.
-7. Spawn/Despawn beim Wechsel des Chunks, keine Zombies auf Dächern oder im See. Bei komplexen Gebäuden Grenzen der lokalen Ausweichsteuerung prüfen.
+7. Beim Start mit lokalen Daten auf die HUD-Zahlen achten, Häuser im Wohnviertel betreten. Nach 80 m müssen Zombies aus der eigenen Anzeige/Netzwerkinteresse verschwinden; bei entfernten Koop-Spielern bleiben deren Zombies serverseitig aktiv. Keine Zombies auf Dächern oder im See. Töten, Bereich verlassen, zurückkehren: getötete Slots bleiben leer. Bei komplexen Gebäuden Grenzen der lokalen Ausweichsteuerung prüfen.
 
 Die Datenvalidierung läuft ohne Unity; Editor-Import, Kompilierung, Play-Mode, Build und Koop müssen im lokalen Unity 6000.7.1f1 getestet werden.

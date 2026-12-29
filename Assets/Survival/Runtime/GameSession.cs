@@ -31,6 +31,7 @@ namespace SurvivalWorld
             manager.ConnectionApprovalCallback+=Approve;
             manager.OnClientConnectedCallback+=Connected;
             manager.OnClientDisconnectCallback+=Disconnected;
+            ZombieDirector.Ensure(manager);
         }
         public override void OnDestroy()
         {
@@ -53,6 +54,7 @@ namespace SurvivalWorld
         public void Begin(bool host)
         {
             if(manager.IsListening) return;
+            ZombieDirector.Ensure(manager);
             ProfileName=ProfileName.Trim().ToLowerInvariant();
             if(!ValidProfile(ProfileName)){Status="Profil: 1–24 Zeichen, A–Z, 0–9, - oder _.";return;}
             if(!ushort.TryParse(Port,out ushort port)||port==0){Status="Ungültiger Port.";return;}

@@ -23,6 +23,11 @@ namespace SurvivalWorld
         public NetworkVariable<float> PoseRate=new(1f);
         public NetworkVariable<bool> PoseLoop=new(true);
         CharacterController controller;
+        Renderer[] visualRenderers;
+        bool rendered=true,populationConfigured,populationRunner;
+        float populationHealth=65f;
+        public void ConfigurePopulation(float health,bool runner)
+        {populationConfigured=true;populationRunner=runner;populationHealth=health;}
         PlayerSurvival target,attackTarget;
         Vector3 lastKnown,home,wanderGoal,steer;
         float alertedUntil,nextSense,nextWander,nextAttack,attackEnd,hitAt,vertical,deathAt;
@@ -41,14 +46,15 @@ namespace SurvivalWorld
         }
         public static float Hearing(bool crouched,bool running,float speed,float standing,float walking,float sprinting)
             =>crouched?0:running?sprinting:speed>.1f?walking:standing;
-        void Awake(){controller=GetComponent<CharacterController>();controller.enabled=false;}
+        void Awake(){controller=GetComponent<CharacterController>();controller.enabled=false;visualRenderers=GetComponentsInChildren<Renderer>(true);}
         public override void OnNetworkSpawn()
         {
             if(!motion)motion=GetComponent<ZombieMotion>();if(motion)motion.Initialize();
             if(!IsServer)return;
             if(!motion||!motion.Ready){Debug.LogError("Zombie assets missing.",this);NetworkObject.Despawn();return;}
             controller.enabled=true;home=transform.position;
-            Runner.Value=UnityEngine.Random.value<runnerChance;
+            Runner.Value=populationConfigured?populationRunner:UnityEngine.Random.value<runnerChance;
+            if(populationConfigured)Health.Value=Mathf.Max(1f,populationHealth);
             walkRate=UnityEngine.Random.Range(.95f,1.30f);runRate=UnityEngine.Random.Range(1.05f,1.35f);
             idle=FindRandom("zombie idle","zombie idle (2)","zombie idle (3)","zombie idle (4)","zombie scratch idle");
             walk=FindRandom("walking","walking (2)");run=motion.Find("zombie running");
@@ -68,7 +74,12 @@ namespace SurvivalWorld
         }
         void LateUpdate()
         {
-            if(IsSpawned&&motion&&motion.Ready)motion.Sample(Pose.Value,PoseStart.Value,PoseRate.Value,PoseLoop.Value,Clock);
+            if(!IsSpawned||!IsClient)return;
+            var local=NetworkManager.LocalClient?.PlayerObject;
+            float radius=ZombieDirector.Instance?ZombieDirector.Instance.ViewRadius:ZombieDirector.DefaultViewRadius;
+            bool visible=local&&Flat(local.transform.position-transform.position).sqrMagnitude<=radius*radius;
+            if(visible!=rendered){rendered=visible;foreach(var r in visualRenderers)if(r)r.enabled=visible;}
+            if(visible&&motion&&motion.Ready)motion.Sample(Pose.Value,PoseStart.Value,PoseRate.Value,PoseLoop.Value,Clock);
         }
         static bool Alive(PlayerSurvival p)=>p&&p.IsSpawned&&p.Health.Value>0&&!p.TestDead.Value&&!p.RespawnProtected;
         bool ClearSight(PlayerSurvival p)
