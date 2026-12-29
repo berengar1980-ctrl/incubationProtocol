@@ -70,7 +70,7 @@ namespace SurvivalWorld
         {
             if(IsSpawned&&motion&&motion.Ready)motion.Sample(Pose.Value,PoseStart.Value,PoseRate.Value,PoseLoop.Value,Clock);
         }
-        static bool Alive(PlayerSurvival p)=>p&&p.IsSpawned&&p.Health.Value>0&&!p.TestDead.Value;
+        static bool Alive(PlayerSurvival p)=>p&&p.IsSpawned&&p.Health.Value>0&&!p.TestDead.Value&&!p.RespawnProtected;
         bool ClearSight(PlayerSurvival p)
         {
             if(!Alive(p))return false;

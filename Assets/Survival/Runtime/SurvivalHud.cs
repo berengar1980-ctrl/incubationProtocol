@@ -81,6 +81,20 @@ namespace SurvivalWorld
             GUI.color=color;GUI.DrawTexture(new Rect(r.x,r.y,r.width*Mathf.Clamp01(val/100),r.height),pixel);
             GUI.color=old;GUI.Label(r,$"{name}  {val:0}%",barText);
         }
+        void GameOver(PlayerSurvival p)
+        {
+            var old=GUI.color;GUI.color=new Color(.025f,.03f,.035f,.88f);
+            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),pixel);GUI.color=old;
+            float w=Mathf.Min(440,Screen.width-24),height=220;
+            GUILayout.BeginArea(new Rect((Screen.width-w)/2,(Screen.height-height)/2,w,height),panel);
+            GUILayout.Label("GAME OVER",heading);
+            GUILayout.Label(p.Hunger.Value<=0||p.Thirst.Value<=0?"Du hast nicht überlebt. Hunger oder Durst waren kritisch.":"Du hast nicht überlebt.",body);
+            GUILayout.Space(10);
+            if(GUILayout.Button("Neu starten",GUILayout.Height(42)))p.RestartRpc();
+            GUILayout.Label("Neuer Charakter am Startpunkt. Die Welt und andere Spieler bleiben bestehen.",body);
+            if(GUILayout.Button("Verbindung trennen",GUILayout.Height(30)))session.Stop();
+            GUILayout.EndArea();
+        }
         void OnGUI()
         {
             if(!session||!session.manager)return;Init();
@@ -100,11 +114,12 @@ namespace SurvivalWorld
                 if(GUILayout.Button("Charakter ändern"))confirmed=false;
                 GUILayout.Label(session.Status,body);GUILayout.EndArea();return;
             }
+            var obj=n.LocalClient?.PlayerObject;
+            if(obj&&obj.TryGetComponent<PlayerSurvival>(out var deadPlayer)&&deadPlayer.IsDead){GameOver(deadPlayer);return;}
             GUILayout.BeginArea(new Rect(12,12,270,420),panel);
             GUILayout.Label(n.IsHost?"incubation / HOST":"incubation / CLIENT",heading);
             float hour=session.Hours.Value;
             GUILayout.Label($"Tagzeit  {(int)hour:00}:{(int)((hour%1)*60):00}  ·  Chunks {WorldStreamer.Instance.LoadedCount}",body);
-            var obj=n.LocalClient?.PlayerObject;
             if(obj && obj.TryGetComponent<PlayerSurvival>(out var p))
             {
                 Bar("Gesundheit",p.Health.Value,new Color(.43f,.64f,.40f));
@@ -115,8 +130,8 @@ namespace SurvivalWorld
                 if(GUILayout.Button($"Trinken ({p.Water.Value})"))p.ConsumeRpc(1);
                 if(p.TryGetComponent<PlayerCombat>(out var combat))
                 {
-                    GUILayout.Label(combat.IsGun?$"{combat.WeaponName}   {combat.CurrentRounds} / {combat.CurrentReserve}":combat.WeaponName,body);
-                    if(combat.IsGun&&GUILayout.Button(combat.Reloading.Value?"Lade nach ...":"Nachladen (R)"))combat.ReloadRpc();
+                    GUILayout.Label(combat.IsGun?(PlayerCombat.UnlimitedAmmo?$"{combat.WeaponName}   ∞ Munition":$"{combat.WeaponName}   {combat.CurrentRounds} / {combat.CurrentReserve}"):combat.WeaponName,body);
+                    if(combat.IsGun&&!PlayerCombat.UnlimitedAmmo&&GUILayout.Button(combat.Reloading.Value?"Lade nach ...":"Nachladen (R)"))combat.ReloadRpc();
                     GUILayout.Label("1–4 Waffen · LMB Aktion · RMB Zielen / Messer 2",body);
                 }
                 var s=SupplyPoint.Nearest(p.transform.position);
