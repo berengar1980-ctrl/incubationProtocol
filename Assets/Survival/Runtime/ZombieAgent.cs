@@ -26,18 +26,32 @@ namespace SurvivalWorld
         Renderer[] visualRenderers;
         bool rendered=true,populationConfigured,populationRunner;
         float populationHealth=65f;
-        public void ConfigurePopulation(float health,bool runner)
-        {populationConfigured=true;populationRunner=runner;populationHealth=health;}
+        int populationDeathClip=-1;
+        public void ConfigurePopulation(float health,bool runner,int deadClip=-1)
+        {populationConfigured=true;populationRunner=runner;populationHealth=health;populationDeathClip=deadClip;}
         PlayerSurvival target,attackTarget;
         Vector3 lastKnown,home,wanderGoal,steer;
-        float alertedUntil,nextSense,nextWander,nextAttack,attackEnd,hitAt,vertical,deathAt;
+        float alertedUntil,nextSense,nextWander,nextAttack,attackEnd,hitAt,vertical;
+        Vector3 gunshotOrigin;
+        float gunshotUntil,gunshotSearchUntil;
+        int heardShot;
+        public int HeardShot=>heardShot;
+        public bool InvestigatingGunshot=>!Dead&&Time.time<gunshotUntil;
+        public bool Lost {get;private set;}
         bool attacking,hitDone,hasMemory,wanderMoving;
         int idle,walk,run,death,activeAttack=-1;
         int[] attacks;
-        float walkRate,runRate,avoidUntil;
+        float walkRate,runRate,avoidUntil,farStep;
         int avoidSide;
         public bool Dead=>Health.Value<=0;
-        public bool Expired=>Dead&&Time.time>=deathAt;
+        public void HearGunshot(Vector3 origin,int sequence)
+        {
+            if(!IsServer||Dead||sequence<=heardShot)return;
+            heardShot=sequence;gunshotOrigin=origin;gunshotSearchUntil=0;
+            // Deliberately allow the very slow walkers to travel the entire audible distance.
+            float speed=Mathf.Max(.2f,motion.ReferenceSpeed(Runner.Value&&run>=0?run:walk)*(Runner.Value?runRate:walkRate));
+            gunshotUntil=Time.time+Mathf.Max(30f,Flat(origin-transform.position).magnitude/speed*1.6f+25f);
+        }
         public static Vector3 Flat(Vector3 v){v.y=0;return v;}
         public static bool InCone(Vector3 facing,Vector3 direction,float angle)
         {
@@ -54,14 +68,19 @@ namespace SurvivalWorld
             if(!motion||!motion.Ready){Debug.LogError("Zombie assets missing.",this);NetworkObject.Despawn();return;}
             controller.enabled=true;home=transform.position;
             Runner.Value=populationConfigured?populationRunner:UnityEngine.Random.value<runnerChance;
-            if(populationConfigured)Health.Value=Mathf.Max(1f,populationHealth);
+            if(populationConfigured)Health.Value=Mathf.Max(0f,populationHealth);
             walkRate=UnityEngine.Random.Range(.95f,1.30f);runRate=UnityEngine.Random.Range(1.05f,1.35f);
             idle=FindRandom("zombie idle","zombie idle (2)","zombie idle (3)","zombie idle (4)","zombie scratch idle");
             walk=FindRandom("walking","walking (2)");run=motion.Find("zombie running");
-            death=motion.Find("zombie agonizing");
+            death=populationDeathClip>=0?populationDeathClip:FindRandom("zombie stand up","zombie stand up (2)");
             attacks=new[]{motion.Find("zombie punching"),motion.Find("zombie headbutt"),motion.Find("zombie kicking")};
             nextSense=Time.time;nextWander=Time.time+UnityEngine.Random.Range(.5f,3f);
-            SetPose(idle,true,1f);
+            if(Dead)
+            {
+                controller.enabled=false;SetPose(death,false,-2.8f,true);
+                PoseStart.Value=Clock-60; // distant corpse reloaded directly in its final ground pose
+            }
+            else SetPose(idle,true,1f);
         }
         public override void OnNetworkDespawn(){if(controller)controller.enabled=false;}
         int FindRandom(params string[] names)=>motion.Find(names[UnityEngine.Random.Range(0,names.Length)]);
@@ -126,7 +145,7 @@ namespace SurvivalWorld
             Health.Value=Mathf.Max(0,Health.Value-amount);
             if(!Dead)return;
             attacking=false;attackTarget=null;controller.enabled=false;
-            deathAt=Time.time+3f;SetPose(death,false,1f,true);
+            target=null;hasMemory=false;gunshotUntil=0;SetPose(death,false,-2.8f,true);
         }
         void StartAttack(PlayerSurvival p)
         {
@@ -156,6 +175,13 @@ namespace SurvivalWorld
         {
             if(!IsSpawned||!IsServer||Dead||!controller.enabled)return;
             float dt=Time.fixedDeltaTime;
+            // Distant attracted agents continue to travel, but avoid running full
+            // 50 Hz obstacle queries outside the player's visibility bubble.
+            if(ZombieDirector.Instance&&!ZombieDirector.Instance.NearLivingPlayer(transform.position))
+            {
+                farStep+=dt;if(farStep<.10f)return;dt=farStep;farStep=0;
+            }
+            else farStep=0;
             if(Time.time>=nextSense){nextSense=Time.time+.17f;Sense();}
             if(attacking){AttackTick(dt);return;}
             if(hasMemory)
@@ -174,6 +200,20 @@ namespace SurvivalWorld
                     Move(delta,running?run:walk,running?runRate:walkRate,dt);return;
                 }
                 // Investigate the last known position; never home in on a silent unseen player.
+                SetPose(idle,true,1f);Gravity(Vector3.zero,dt);return;
+            }
+            if(InvestigatingGunshot)
+            {
+                // A report gives a location, not magical knowledge of a moving player.
+                var delta=Flat(gunshotOrigin-transform.position);
+                if(delta.magnitude>1.3f)
+                {
+                    bool running=Runner.Value&&run>=0;
+                    var waypoint=ZombieDirector.Instance?ZombieDirector.Instance.InvestigationWaypoint(transform.position,gunshotOrigin):gunshotOrigin;
+                    Move(Flat(waypoint-transform.position),running?run:walk,running?runRate:walkRate,dt);return;
+                }
+                if(gunshotSearchUntil<=0)gunshotSearchUntil=Time.time+8f;
+                if(Time.time>=gunshotSearchUntil)gunshotUntil=0;
                 SetPose(idle,true,1f);Gravity(Vector3.zero,dt);return;
             }
             if(Time.time>=nextWander)
@@ -235,7 +275,7 @@ namespace SurvivalWorld
             if(WorldStreamer.Instance)WorldStreamer.Instance.EnsureCell(wanted);
             var step=wanted-transform.position;step.y=vertical*dt;
             controller.Move(step);
-            if(transform.position.y<-10f){Health.Value=0;controller.enabled=false;deathAt=Time.time;}
+            if(transform.position.y<-10f){Lost=true;Health.Value=0;controller.enabled=false;}
         }
     }
 }

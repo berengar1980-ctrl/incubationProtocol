@@ -32,7 +32,7 @@ namespace SurvivalWorld
         int previousClip=-1;
         double previousStart=double.NaN;
         float blendElapsed;
-        bool posed;
+        bool posed,heldFinal;
         public bool Ready=>library!=null;
         void Awake(){Initialize();}
         public void Initialize()
@@ -62,13 +62,22 @@ namespace SurvivalWorld
         }
         public float Duration(int clip)=>Ready&&clip>=0&&clip<library.clips.Length?library.clips[clip].duration:1f;
         public float ReferenceSpeed(int clip)=>Ready&&clip>=0&&clip<library.clips.Length?library.clips[clip].referenceSpeed:0f;
+        float ReverseStart(int index)
+        {
+            var c=library.clips[index];
+            return c.name.Equals("zombie stand up (2)",StringComparison.OrdinalIgnoreCase)?c.duration*.56f:c.duration;
+        }
         Quaternion Q(int o)=>new Quaternion(values[o],values[o+1],values[o+2],values[o+3]).normalized;
         Vector3 V(int o)=>new Vector3(values[o],values[o+1],values[o+2]);
         public void Sample(int index,double started,float rate,bool loop,double now)
         {
             if(!Ready||index<0||index>=library.clips.Length)return;
             var clip=library.clips[index];int n=bones.Length,stride=n*4+3;
-            float t=Mathf.Max(0,(float)(now-started))*Mathf.Max(.01f,rate);
+            float elapsed=Mathf.Max(0,(float)(now-started))*Mathf.Max(.01f,Mathf.Abs(rate));
+            // The local pack has genuine ground-to-standing clips; reverse their
+            // moving portion to get an actual collapse and hold the first ground frame.
+            float t=rate<0?Mathf.Max(0,ReverseStart(index)-elapsed):elapsed;
+            if(rate<0&&t<=0&&heldFinal&&index==previousClip&&started==previousStart)return;
             t=loop?Mathf.Repeat(t,clip.duration):Mathf.Min(t,clip.duration);
             float f=t/clip.duration*(clip.frames-1);
             int a=Mathf.Clamp(Mathf.FloorToInt(f),0,clip.frames-1),b=Mathf.Min(a+1,clip.frames-1);
@@ -77,7 +86,7 @@ namespace SurvivalWorld
             {
                 if(posed){Array.Copy(previous,blendFrom,n);blendHip=previousHip;blendElapsed=0;}
                 else blendElapsed=.15f;
-                previousClip=index;previousStart=started;
+                previousClip=index;previousStart=started;heldFinal=false;
             }
             blendElapsed+=Time.deltaTime;float w=Mathf.Clamp01(blendElapsed/.15f);
             for(int i=0;i<n;i++)
@@ -87,8 +96,11 @@ namespace SurvivalWorld
                 bones[i].localRotation=q;previous[i]=q;
             }
             var h=Vector3.Lerp(V(oa+n*4),V(ob+n*4),f-a);
+            // Measured skinned minimum Y of the two supplied ground frames:
+            // -0.125 m and -0.073 m. Lift the last portion to avoid sinking into flat ground.
+            if(rate<0)h.y+=Mathf.SmoothStep(0,clip.name.Equals("zombie stand up (2)",StringComparison.OrdinalIgnoreCase)?.06f:.11f,1-Mathf.Clamp01(t/.6f));
             if(posed&&w<1)h=Vector3.Lerp(blendHip,h,w);
-            bones[0].localPosition=h;previousHip=h;posed=true;
+            bones[0].localPosition=h;previousHip=h;posed=true;heldFinal=rate<0&&t<=0&&w>=1;
         }
     }
 }
